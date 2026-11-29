@@ -339,18 +339,6 @@ const Navbar = () => {
           >
             About NSU
           </Link>
-          <Link
-            href="/downloads"
-            onClick={() => setIsOpen(false)}
-            className={`flex items-center gap-2 px-4 py-3 rounded-xl text-base font-medium transition-colors ${
-              pathname === '/downloads'
-                ? 'text-navlink bg-amber-500/10 font-semibold'
-                : 'text-primary hover:text-amber-400 hover:bg-zinc-800/80'
-            }`}
-          >
-            <Download size={17} aria-hidden="true" />
-            Downloads
-          </Link>
         </div>
       )}
     </header>
