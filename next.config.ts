@@ -1,20 +1,30 @@
 import type { NextConfig } from "next";
 
+// GitHub Actions builds a static export for Pages. Local builds keep the full
+// Next.js server so API routes and dashboard features continue to work.
+const isStaticExport = process.env.STATIC_EXPORT === "1";
+const basePath = process.env.PAGES_BASE_PATH || undefined;
+
 const nextConfig: NextConfig = {
   reactCompiler: false,
-  async headers() {
-    return [
-      {
-        source: "/(about|artist|Audio|Comedy|Feature|search|dashboard|uploads|downloads|video)(/:path*)?",
-        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
-      },
-      {
-        source: "/api/:path*",
-        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
-      },
-    ];
-  },
+  output: isStaticExport ? "export" : undefined,
+  trailingSlash: isStaticExport,
+  basePath,
+  headers: isStaticExport
+    ? undefined
+    : async () => [
+        {
+          source: "/(about|artist|Audio|Comedy|Feature|search|dashboard|uploads|downloads|video)(/:path*)?",
+          headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+        },
+        {
+          source: "/api/:path*",
+          headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+        },
+      ],
   images: {
+    // The default image optimizer needs a Node server, which Pages does not provide.
+    unoptimized: isStaticExport,
     remotePatterns: [
       {
         protocol: "https",

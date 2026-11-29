@@ -4,6 +4,11 @@ import { Download } from "lucide-react";
 import DockBar from "@/components/DockBar";
 
 export const dynamic = "force-dynamic";
+export const dynamicParams = true;
+
+export function generateStaticParams() {
+  return [];
+}
 
 type VideoPageProps = {
   params: Promise<{ id: string }>;
