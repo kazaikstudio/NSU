@@ -1,0 +1,272 @@
+@import "tailwindcss";
+
+
+@theme {
+  --color-backnav: #e3f2fd;
+  --color-primary: #023047;
+  --color-secondary: #023047;
+  --color-secondry: #023047;
+  --color-navlink: #ff4800;
+
+  /* Card content */
+  --color-cardcl: #e0fbfc;
+  --color-card1: #060615;
+  --color-Eltext: #060615;
+  --color-Eltext1: #0d1535;
+
+  /* Card content */
+  --color-mrow: #00072d;
+
+   --color-Audicard: #6a5ae7;
+   --color-Audicard1: #263b65;
+
+  /* Teal glow accent */
+  --color-glow: #0d9488;
+  --color-glow1: #99f6e4;
+
+}
+.dark{
+    --color-backnav:#00072d;
+    --color-primary: #fff;
+    --color-secondary: #bcc0ce;
+    --color-secondry: #bcc0ce;
+    --color-navlink: #fe9000;
+
+    /* Card content */
+    --color-cardcl: #00072d;
+    --color-card1: #ffffff;
+    --color-Eltext: #dce1ef;
+    --color-Eltext1: #dce1ef;
+
+    /* Card content */
+    --color-mrow: #0d1535;
+
+    --color-Audicard: #250075;
+    --color-Audicard1: #00072d;
+
+    /* Teal glow accent */
+    --color-glow: #2dd4bf;
+    --color-glow1: #0f766e;
+}
+
+body {
+  background:
+    linear-gradient(to right, rgba(207, 216, 255, 0.5), rgba(132, 141, 255, 0.2)),
+    url('/bg/light.jpeg');
+
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+
+    min-height: 100vh;
+    width: 100vw;
+    margin: 0;
+    overflow-x: hidden;
+}
+
+html.dark body {
+  background:
+    linear-gradient(to right, rgba(18, 0, 25, 0.7), rgba(2, 0, 46, 0.7)),
+    url('/bg/dark.jpeg');
+
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+
+  min-height: 100vh;
+  width: 100vw;
+  margin: 0;
+  overflow-x: hidden;
+}
+
+
+
+/* Artist card — left-to-right accent gradient */
+.artist-card-gradient {
+  background: linear-gradient(
+    to right,
+    rgba(255, 72, 0, 0.07),
+    rgba(224, 251, 252, 0.50),
+    rgba(13, 148, 136, 0.07)
+  );
+}
+
+.dark .artist-card-gradient {
+  background: linear-gradient(
+    to right,
+    rgba(254, 144, 0, 0.09),
+    rgba(0, 7, 45, 0.55),
+    rgba(45, 212, 191, 0.09)
+  );
+}
+
+.marquee-track > * {
+  transition: transform 0.3s ease-in-out;
+  cursor: pointer;
+}
+
+.marquee-track > *:hover {
+  transform: scale(1.05);
+}
+
+.marquee-track > *:active {
+  transform: scale(0.95);
+}
+
+.audio-range {
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(    to right,    #fbbf24 var(--range-progress),    #334155 var(--range-progress)  );
+  cursor: pointer;
+  -webkit-border-radius: 999px;
+  -moz-border-radius: 999px;
+  -ms-border-radius: 999px;
+  -o-border-radius: 999px;
+}
+
+.audio-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.15);
+}
+
+.audio-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.15);
+}
+
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+input[type="number"]::-webkit-inner-spin-button {
+  height: 100%;
+  width: 18px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='20' viewBox='0 0 14 20'%3E%3Cpath fill='%23ff4800' d='M7 2.5l5.5 5h-11z'/%3E%3Cpath fill='%23ff4800' d='M7 17.5l-5.5-5h11z'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 14px auto;
+  transition: none;
+  -webkit-transition: none;
+  -webkit-animation: none;
+  animation: none;
+}
+
+html.dark input[type="number"]::-webkit-inner-spin-button {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='20' viewBox='0 0 14 20'%3E%3Cpath fill='%23fe9000' d='M7 2.5l5.5 5h-11z'/%3E%3Cpath fill='%23fe9000' d='M7 17.5l-5.5-5h11z'/%3E%3C/svg%3E");
+}
+
+input[type="number"]::-webkit-inner-spin-button:hover,
+input[type="number"]::-webkit-inner-spin-button:active,
+input[type="number"]:hover::-webkit-inner-spin-button,
+input[type="number"]:focus::-webkit-inner-spin-button {
+  transform: none;
+  -webkit-transform: none;
+}
+
+@keyframes spin-soft {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Pinned-track fire badge — burning flame, rising sparks, pulsing glow */
+@keyframes pined-flame {
+  0%, 100% { transform: scale(1) rotate(-2deg); }
+  25% { transform: scale(1.09) rotate(3deg); }
+  50% { transform: scale(0.94) rotate(-1deg); }
+  75% { transform: scale(1.06) rotate(2deg); }
+}
+
+@keyframes pined-glow {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.25); }
+}
+
+@keyframes pined-spark {
+  0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(-16px) translateX(var(--spark-x, 2px)) scale(0.15); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pined-fire {
+    animation: none !important;
+  }
+}
+
+.loader-ring {
+  animation: spin-soft 1s linear infinite;
+}
+
+.loader-shell {
+  min-height: 100vh;
+}
+
+@media (max-width: 639px) {
+  body h1 {
+    font-size: 2.25rem;
+    line-height: 1.1;
+  }
+
+  body h2 {
+    font-size: 1.75rem;
+    line-height: 1.2;
+  }
+
+  body h3 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+}
+
+/* A4 printable member form */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #printable,
+  #printable * {
+    visibility: visible !important;
+  }
+
+  #printable {
+    display: block !important;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    background: #ffffff;
+    color: #0f172a;
+  }
+
+  .print-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
