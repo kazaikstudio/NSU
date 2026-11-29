@@ -1,42 +1,126 @@
 'use client'
 
-import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { FormEvent, Suspense, useCallback, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
-import { useSearchParams } from 'next/navigation'
-import { Check, ChevronDown, Download, Link as LinkIcon, X } from 'lucide-react'
+import { Download, Heart, Image as ImageIcon, Plus, X } from 'lucide-react'
 import DockBar from '../../../components/DockBar'
-import { useClickOutside } from '../../../components/useClickOutside'
-import { startYoutubeDownload } from '@/lib/youtube-download-manager'
 import { startDirectUrlDownload } from '@/lib/direct-url-download'
 import { buildDirectDownloadFilename } from '@/lib/download'
 
-const SAVED_DOWNLOAD_LINK_KEY = 'nsu-download-link'
+const SAVED_IMAGES_KEY = 'nsu-gallery-images'
+const SAVED_LIKES_KEY = 'nsu-gallery-likes'
 
-function extractVideoIdFromUrl(value: string) {
-  const trimmedValue = value.trim()
-  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmedValue)) return trimmedValue
-
-  const withProtocol = /^https?:\/\//i.test(trimmedValue) ? trimmedValue : `https://${trimmedValue}`
-
-  try {
-    const bareUrl = new URL(withProtocol)
-    if (['youtu.be', 'music.youtube.com'].includes(bareUrl.hostname)) {
-      return bareUrl.pathname.slice(1).split('/')[0] || bareUrl.searchParams.get('v') || ''
-    }
-    if (bareUrl.hostname.endsWith('youtube.com') || bareUrl.hostname.endsWith('youtube-nocookie.com')) {
-      const pathId = bareUrl.pathname.match(/^\/(?:shorts|embed|live|clip)\/([^/?]+)/)?.[1]
-      return bareUrl.searchParams.get('v') || pathId || ''
-    }
-  } catch {
-    // Fall through
-  }
-
-  return ''
+export type GalleryImage = {
+  id: string
+  url: string
+  title: string
 }
 
-function getVideoId(value: string) {
-  const embeddedMatch = value.match(/https?:\/\/[^\s"'<>]+/)
-  return embeddedMatch ? extractVideoIdFromUrl(embeddedMatch[0]) : extractVideoIdFromUrl(value)
+const DEFAULT_IMAGES: GalleryImage[] = [
+  {
+    id: 'img-1',
+    url: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80',
+    title: 'Yosemite Valley',
+  },
+  {
+    id: 'img-2',
+    url: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1200&q=80',
+    title: 'Starry Mountain Peak',
+  },
+  {
+    id: 'img-3',
+    url: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1200&q=80',
+    title: 'Misty Forest Morning',
+  },
+  {
+    id: 'img-4',
+    url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
+    title: 'Tropical Shore',
+  },
+  {
+    id: 'img-5',
+    url: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80',
+    title: 'Golden Horizon',
+  },
+  {
+    id: 'img-6',
+    url: 'https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1200&q=80',
+    title: 'Sunlit Canyon',
+  },
+]
+
+const EMPTY_LIKES: ReadonlySet<string> = new Set<string>()
+
+type GalleryStoreListener = () => void
+
+const galleryStoreListeners = new Set<GalleryStoreListener>()
+
+let cachedImagesRaw: string | null = null
+let cachedImages: GalleryImage[] = DEFAULT_IMAGES
+let cachedLikesRaw: string | null = null
+let cachedLikes: ReadonlySet<string> = EMPTY_LIKES
+
+function subscribeGalleryStore(onStoreChange: GalleryStoreListener) {
+  galleryStoreListeners.add(onStoreChange)
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', onStoreChange)
+  }
+  return () => {
+    galleryStoreListeners.delete(onStoreChange)
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStoreChange)
+    }
+  }
+}
+
+function notifyGalleryStore() {
+  galleryStoreListeners.forEach((listener) => listener())
+}
+
+function readStoredImages(): GalleryImage[] {
+  const raw = typeof window === 'undefined' ? null : window.localStorage.getItem(SAVED_IMAGES_KEY)
+  if (raw === cachedImagesRaw) return cachedImages
+
+  cachedImagesRaw = raw
+  if (!raw) {
+    cachedImages = DEFAULT_IMAGES
+    return cachedImages
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as GalleryImage[]
+    cachedImages = Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_IMAGES
+  } catch {
+    cachedImages = DEFAULT_IMAGES
+  }
+  return cachedImages
+}
+
+function readStoredLikes(): ReadonlySet<string> {
+  const raw = typeof window === 'undefined' ? null : window.localStorage.getItem(SAVED_LIKES_KEY)
+  if (raw === cachedLikesRaw) return cachedLikes
+
+  cachedLikesRaw = raw
+  if (!raw) {
+    cachedLikes = EMPTY_LIKES
+    return cachedLikes
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as string[]
+    cachedLikes = Array.isArray(parsed) ? new Set(parsed) : EMPTY_LIKES
+  } catch {
+    cachedLikes = EMPTY_LIKES
+  }
+  return cachedLikes
+}
+
+function getServerImages() {
+  return DEFAULT_IMAGES
+}
+
+function getServerLikes() {
+  return EMPTY_LIKES
 }
 
 function getDirectUrl(value: string) {
@@ -48,192 +132,53 @@ function getDirectUrl(value: string) {
   }
 }
 
-type PreviewProbe = {
-  effectiveUrl?: string
-  contentType?: string
-  contentLength?: string
-  status?: number
-  error?: string
-}
-
-type PreviewKind = 'audio' | 'video' | 'image' | 'document' | 'unsupported'
-
-const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp', 'ico', 'apng', 'heic', 'heif', 'tiff', 'tif', 'jfif', 'jpe'])
-const AUDIO_EXTENSIONS = new Set(['mp3', 'm4a', 'm4b', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'weba', 'wma'])
-const VIDEO_EXTENSIONS = new Set(['mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'ogv', '3gp', 'mpeg', 'mpg', 'ts'])
-const DOCUMENT_EXTENSIONS = new Set(['pdf'])
-
-function extensionFromUrl(value: string) {
-  try {
-    const pathname = new URL(value).pathname
-    const lastSegment = pathname.split('/').pop() || ''
-    const match = lastSegment.match(/\.([a-z0-9]+)$/i)
-    return match ? match[1].toLowerCase() : ''
-  } catch {
-    return ''
-  }
-}
-
-function kindFromExtension(value: string): PreviewKind {
-  if (IMAGE_EXTENSIONS.has(value)) return 'image'
-  if (AUDIO_EXTENSIONS.has(value)) return 'audio'
-  if (VIDEO_EXTENSIONS.has(value)) return 'video'
-  if (DOCUMENT_EXTENSIONS.has(value)) return 'document'
-  return 'unsupported'
-}
-
-function kindFromContentType(contentType: string, url: string): PreviewKind {
-  const normalized = contentType.toLowerCase()
-  if (normalized.startsWith('image/')) return 'image'
-  if (normalized.startsWith('audio/')) return 'audio'
-  if (normalized.startsWith('video/')) return 'video'
-  if (normalized === 'application/pdf') return 'document'
-  return kindFromExtension(extensionFromUrl(url))
-}
-
-function MediaPreview({ url }: { url: string }) {
-  const [previewError, setPreviewError] = useState('')
-  const [kind, setKind] = useState<PreviewKind | null>(null)
-  const [effectiveUrl, setEffectiveUrl] = useState(url)
-
-  useEffect(() => {
-    let cancelled = false
-
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const response = await fetch(`/api/preview?url=${encodeURIComponent(url)}`, { signal: controller.signal, cache: 'no-store' })
-          const payload = await response.json() as PreviewProbe
-          if (cancelled) return
-          if (!response.ok || payload.error || !payload.contentType) {
-            setKind('unsupported')
-            setPreviewError(payload.error || 'This link does not appear to be a previewable media file.')
-            return
-          }
-          const detectedKind = kindFromContentType(payload.contentType, payload.effectiveUrl || url)
-          setKind(detectedKind)
-          if (payload.effectiveUrl) setEffectiveUrl(payload.effectiveUrl)
-          if (detectedKind === 'unsupported') {
-            setPreviewError('This link cannot be previewed as a media file.')
-          }
-        } catch {
-          if (cancelled) return
-          setKind('unsupported')
-          setPreviewError('Unable to probe this link.')
-        }
-      })()
-    }, 300)
-
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-      controller.abort()
-    }
-  }, [url])
-
-  if (kind === null) return null
-
-  if (kind === 'unsupported') {
-    return previewError ? (
-      <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-300">
-        {previewError}
-      </div>
-    ) : null
-  }
-
-  return (
-    <div className="overflow-hidden rounded-2xl bg-black shadow-xl shadow-black/30">
-      {kind === 'audio' && (
-        <div className="flex items-center gap-3 px-4 py-6">
-          <audio src={effectiveUrl} controls preload="metadata" className="w-full" onError={() => setPreviewError('This audio link cannot be played in the browser.')} />
-        </div>
-      )}
-
-      {kind === 'video' && (
-        <video
-          src={effectiveUrl}
-          controls
-          preload="metadata"
-          playsInline
-          className="max-h-72 w-full"
-          onError={() => setPreviewError('This video link cannot be played in the browser.')}
-        />
-      )}
-
-      {kind === 'image' && (
-        <div className="flex items-center justify-center">
-          <Image src={effectiveUrl} alt="" unoptimized width={1200} height={675} className="max-h-72 w-auto max-w-full" onError={() => setPreviewError('This image link could not be previewed.')} style={{ objectFit: 'contain' }} />
-        </div>
-      )}
-
-      {kind === 'document' && (
-        <iframe
-          src={effectiveUrl}
-          title="Document preview"
-          className="h-72 w-full"
-        />
-      )}
-
-      {previewError && <p className="px-4 py-2 text-xs text-amber-400">{previewError}</p>}
-    </div>
-  )
-}
-
-type DownloadFormat = {
-  itag: number
-  label: string
-  kind: string
-  extension: string
-  outputBitrate?: number
-  size: number | null
-}
-
-type DownloadRetryDetail = {
-  title: string
-  videoId: string
-  itag: number
-  extension: string
-  outputBitrate?: number
-}
-
-function formatKey(format: DownloadFormat) {
-  return `${format.itag}-${format.extension}-${format.outputBitrate || 'source'}`
-}
-
-function DownloadForm() {
-  const searchParams = useSearchParams()
-  const queryVideoId = searchParams.get('video')
-  const [source, setSource] = useState(() => queryVideoId || '')
-  const [previousQueryVideoId, setPreviousQueryVideoId] = useState(queryVideoId)
-  const restoredFromStorage = useRef(false)
-  if (previousQueryVideoId !== queryVideoId) {
-    setPreviousQueryVideoId(queryVideoId)
-    if (queryVideoId) setSource(queryVideoId)
-  }
+function ImageGalleryGrid() {
+  const images = useSyncExternalStore(subscribeGalleryStore, readStoredImages, getServerImages)
+  const likedIds = useSyncExternalStore(subscribeGalleryStore, readStoredLikes, getServerLikes)
+  const [newUrl, setNewUrl] = useState('')
   const [error, setError] = useState('')
-  const [title, setTitle] = useState('')
-  const [formats, setFormats] = useState<DownloadFormat[]>([])
-  const [loadingFormats, setLoadingFormats] = useState(false)
-  const [loadingFormat, setLoadingFormat] = useState<number | null>(null)
-  const [loadingDirectDownload, setLoadingDirectDownload] = useState(false)
-  const [downloadProgress, setDownloadProgress] = useState(0)
-  const [selectedFormat, setSelectedFormat] = useState<DownloadFormat | null>(null)
-  const [showFormatList, setShowFormatList] = useState(false)
-  const formatListRef = useRef<HTMLDivElement>(null)
+  const [downloadingIds, setDownloadingIds] = useState<Set<string>>(new Set())
+  const [filterLikedOnly, setFilterLikedOnly] = useState(false)
 
-  useClickOutside(formatListRef, () => setShowFormatList(false))
-
-  useEffect(() => {
-    if (restoredFromStorage.current) return
-    restoredFromStorage.current = true
-    if (queryVideoId || typeof window === 'undefined') return
-    const saved = window.localStorage.getItem(SAVED_DOWNLOAD_LINK_KEY)
-    if (saved) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional one-time restore of the saved input from localStorage after mount
-      setSource(saved)
+  const persistImages = (nextImages: GalleryImage[]) => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(SAVED_IMAGES_KEY, JSON.stringify(nextImages))
+      notifyGalleryStore()
     }
-  }, [queryVideoId])
+  }
+
+  const toggleLike = (id: string) => {
+    const next = new Set(readStoredLikes())
+    if (next.has(id)) {
+      next.delete(id)
+    } else {
+      next.add(id)
+    }
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(SAVED_LIKES_KEY, JSON.stringify([...next]))
+      notifyGalleryStore()
+    }
+  }
+
+  const handleAddImage = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const validUrl = getDirectUrl(newUrl)
+    if (!validUrl) {
+      setError('Enter a valid public HTTP or HTTPS image URL.')
+      return
+    }
+
+    const rawName = new URL(validUrl).pathname.split('/').pop() || 'Image'
+    const cleanTitle = decodeURIComponent(rawName).replace(/\.[^/.]+$/, '') || 'Custom Image'
+
+    const nextImages: GalleryImage[] = [
+      { id: `img-${Date.now()}`, url: validUrl, title: cleanTitle },
+      ...images,
+    ]
+    persistImages(nextImages)
+    setNewUrl('')
+    setError('')
+  }
 
   const emitDownloadHistory = (payload: {
     status: 'downloading' | 'done' | 'error'
@@ -242,104 +187,48 @@ function DownloadForm() {
     paused?: boolean
     downloadedBytes?: number
     totalBytes?: number
-    sourceVideoId?: string
-    sourceItag?: number
-    sourceExtension?: string
-    sourceOutputBitrate?: number
     sourceUrl?: string
   }) => {
     if (typeof window === 'undefined') return
     window.dispatchEvent(new CustomEvent('nsu-download-status', { detail: payload }))
   }
 
-  const fetchFormats = async (videoId: string) => {
-    setLoadingFormats(true)
+  const handleDownloadImage = useCallback(async (item: GalleryImage) => {
+    setDownloadingIds((prev) => new Set(prev).add(item.id))
     setError('')
-    setShowFormatList(false)
-    try {
-      const response = await fetch(`/api/youtube/formats?id=${encodeURIComponent(videoId)}`, { cache: 'no-store' })
-      const payload = await response.json() as { title?: string; formats?: DownloadFormat[]; error?: string }
-      if (!response.ok) throw new Error(payload.error || 'Unable to fetch downloadable formats.')
-      setTitle(payload.title || '')
-      setFormats(payload.formats || [])
-      setSelectedFormat(null)
-    } catch (loadError) {
-      setFormats([])
-      setSelectedFormat(null)
-      setError(loadError instanceof Error ? loadError.message : 'Unable to fetch downloadable formats.')
-    } finally {
-      setLoadingFormats(false)
-    }
-  }
 
-  useEffect(() => {
-    const videoId = getVideoId(source)
-    if (!videoId) return
+    const fallbackName =
+      new URL(item.url).pathname.split('/').pop() || `${item.title.toLowerCase().replace(/\s+/g, '-')}.jpg`
 
-    const timer = window.setTimeout(() => void fetchFormats(videoId), 450)
-    return () => window.clearTimeout(timer)
-  }, [source])
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const videoId = getVideoId(source)
-
-    if (!videoId && !getDirectUrl(source)) {
-      setError('Enter a valid public media URL or YouTube video link.')
-      return
-    }
-
-    if (videoId) void fetchFormats(videoId)
-  }
-
-  const handleClearSource = () => {
-    setSource('')
-    setTitle('')
-    setFormats([])
-    setSelectedFormat(null)
-    setShowFormatList(false)
-    setError('')
-    setLoadingFormats(false)
-    window.localStorage.removeItem(SAVED_DOWNLOAD_LINK_KEY)
-  }
-
-  const handleDirectDownload = useCallback(async () => {
-    const directUrl = getDirectUrl(source)
-    if (!directUrl) {
-      setError('Enter a complete public HTTP or HTTPS media URL.')
-      return
-    }
-
-    setLoadingDirectDownload(true)
-    setError('')
-    const historyTitle = new URL(directUrl).pathname.split('/').pop() || 'download'
     emitDownloadHistory({
       status: 'downloading',
-      title: historyTitle,
+      title: fallbackName,
       progress: 0,
       downloadedBytes: 0,
       paused: false,
-      sourceUrl: directUrl,
+      sourceUrl: item.url,
     })
+
     let serverFileName: string | undefined
+
     try {
       const { blob, serverFileName: serverProvidedName } = await startDirectUrlDownload({
-        sourceUrl: directUrl,
+        sourceUrl: item.url,
         onProgress: ({ downloadedBytes, totalBytes, progress }) => {
           emitDownloadHistory({
             status: 'downloading',
-            title: buildDirectDownloadFilename(serverFileName || historyTitle),
+            title: buildDirectDownloadFilename(serverFileName || fallbackName),
             progress,
             downloadedBytes,
             totalBytes: totalBytes ?? downloadedBytes,
             paused: false,
-            sourceUrl: directUrl,
+            sourceUrl: item.url,
           })
         },
       })
       serverFileName = serverProvidedName
 
-      const downloadFileName = buildDirectDownloadFilename(serverFileName || historyTitle)
+      const downloadFileName = buildDirectDownloadFilename(serverFileName || fallbackName)
       const anchor = document.createElement('a')
       anchor.href = URL.createObjectURL(blob)
       anchor.download = downloadFileName
@@ -355,363 +244,194 @@ function DownloadForm() {
         downloadedBytes: blob.size,
         totalBytes: blob.size,
         paused: false,
-        sourceUrl: directUrl,
+        sourceUrl: item.url,
       })
     } catch (downloadError) {
       if (downloadError instanceof Error && downloadError.name === 'AbortError') {
         emitDownloadHistory({
           status: 'downloading',
-          title: buildDirectDownloadFilename(serverFileName || historyTitle),
+          title: buildDirectDownloadFilename(serverFileName || fallbackName),
           paused: true,
-          sourceUrl: directUrl,
+          sourceUrl: item.url,
         })
         return
       }
       emitDownloadHistory({
         status: 'error',
-        title: buildDirectDownloadFilename(serverFileName || historyTitle),
+        title: buildDirectDownloadFilename(serverFileName || fallbackName),
         paused: false,
-        sourceUrl: directUrl,
+        sourceUrl: item.url,
       })
-      setError(downloadError instanceof Error ? downloadError.message : 'Unable to download this file.')
+      setError(downloadError instanceof Error ? downloadError.message : 'Unable to download this image.')
     } finally {
-      setLoadingDirectDownload(false)
-    }
-  }, [source])
-
-  const handleDownload = useCallback((format: DownloadFormat, options?: { resume?: boolean; videoId?: string }) => {
-    const videoId = options?.videoId || getVideoId(source)
-    if (!videoId) return
-
-    const historyTitle = title || `youtube-${videoId}`
-    if (!options?.resume) {
-      setLoadingFormat(format.itag)
-      setDownloadProgress(0)
-      emitDownloadHistory({
-        status: 'downloading',
-        title: historyTitle,
-        progress: 0,
-        paused: false,
-        totalBytes: format.size ?? undefined,
-        downloadedBytes: 0,
-        sourceVideoId: videoId,
-        sourceItag: format.itag,
-        sourceExtension: format.extension,
-        sourceOutputBitrate: format.outputBitrate,
+      setDownloadingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(item.id)
+        return next
       })
     }
-    startYoutubeDownload({
-      title: historyTitle,
-      videoId,
-      itag: format.itag,
-      extension: format.extension,
-      outputBitrate: format.outputBitrate,
-      totalBytes: format.size ?? undefined,
-    })
-  }, [source, title])
+  }, [])
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    const handleDownloadStatus = (event: Event) => {
-      const detail = (event as CustomEvent<{ title?: string; status?: string; progress?: number; error?: string }>).detail
-      if (!detail?.title || detail.title !== title) return
-      if (typeof detail.progress === 'number') setDownloadProgress(detail.progress)
-      if (detail.error) setError(detail.error)
-      if (detail.status === 'done' || detail.status === 'error') setLoadingFormat(null)
-    }
-
-    const handleDownloadRetry = (event: Event) => {
-      const detail = (event as CustomEvent<DownloadRetryDetail>).detail
-      if (!detail) return
-
-      setSource(`https://www.youtube.com/watch?v=${detail.videoId}`)
-      setTitle(detail.title)
-      void handleDownload(
-        {
-          itag: detail.itag,
-          label: detail.title,
-          kind: 'video',
-          extension: detail.extension,
-          outputBitrate: detail.outputBitrate,
-          size: null,
-        },
-        { videoId: detail.videoId },
-      )
-    }
-
-    window.addEventListener('nsu-download-status', handleDownloadStatus as EventListener)
-    window.addEventListener('nsu-download-retry', handleDownloadRetry as EventListener)
-    return () => {
-      window.removeEventListener('nsu-download-status', handleDownloadStatus as EventListener)
-      window.removeEventListener('nsu-download-retry', handleDownloadRetry as EventListener)
-    }
-  }, [handleDownload, title])
-
-  const videoId = getVideoId(source)
+  const visibleImages = filterLikedOnly ? images.filter((img) => likedIds.has(img.id)) : images
 
   return (
     <main className="min-h-screen pb-28 text-primary">
       <DockBar />
 
       {/* Hero */}
-      <div className="mx-auto max-w-2xl px-4 pt-8 pb-6 text-center sm:pt-12 sm:pb-8">
-        <div className="mb-4 inline-flex items-center gap-2 sm:gap-3">
-          <div className="inline-flex h-8 w-8 xs:h-9 xs:w-9 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-lg bg-rose-500/10 text-rose-400">
-            <Download className="h-4 w-4 xs:h-5 xs:w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+      <div className="mx-auto max-w-5xl px-4 pt-8 pb-6 text-center sm:pt-12 sm:pb-8">
+        <div className="mb-3 inline-flex items-center gap-2 sm:gap-3">
+          <div className="inline-flex h-9 w-9 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-400">
+            <ImageIcon className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
           </div>
-          <h2 className="text-2xl xs:text-3xl sm:text-5xl font-black tracking-tight text-primary leading-tight">Download Media</h2>
+          <h2 className="text-2xl xs:text-3xl sm:text-5xl font-black tracking-tight text-primary leading-tight">
+            Image Gallery
+          </h2>
         </div>
-        <p className="mt-1 sm:mt-2 text-xs xs:text-sm sm:text-base text-secondry max-w-md mx-auto">
-          Paste a link to explore available formats.
+        <p className="mt-1 text-xs xs:text-sm sm:text-base text-secondry max-w-md mx-auto">
+          Save your favorites or download any image directly.
         </p>
       </div>
 
-      <div className="mx-auto max-w-2xl px-4 sm:px-6 space-y-5">
-
-        {/* Input */}
-        <form onSubmit={handleSubmit}>
-          <label htmlFor="download-source" className="sr-only">YouTube video link or ID</label>
-          <div className="flex items-center gap-2 rounded-2xl bg-cardcl/80 px-4 py-1 shadow-lg shadow-black/10 backdrop-blur-md focus-within:ring-rose-400/50 focus-within:ring-2">
-            <LinkIcon size={16} className="shrink-0 text-secondry" aria-hidden="true" />
-            <input
-              id="download-source"
-              type="text"
-              value={source}
-              onChange={(event) => {
-                const nextSource = event.target.value
-                setSource(nextSource)
-                if (nextSource.trim()) {
-                  window.localStorage.setItem(SAVED_DOWNLOAD_LINK_KEY, nextSource)
-                } else {
-                  window.localStorage.removeItem(SAVED_DOWNLOAD_LINK_KEY)
-                }
-                if (!getVideoId(nextSource)) {
-                  setFormats([])
-                  setTitle('')
-                  setSelectedFormat(null)
-                  setError('')
-                  setLoadingFormats(false)
-                }
-              }}
-              placeholder="Paste any link to begin."
-              className="min-w-0 flex-1 bg-transparent py-3.5 text-xs sm:text-sm text-primary outline-none placeholder:text-secondry/40"
-              aria-describedby={error ? 'download-error' : undefined}
-            />
-            {source && (
-              <button
-                type="button"
-                onClick={handleClearSource}
-                aria-label="Clear link"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-secondry transition hover:text-primary"
-              >
-                <X size={15} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        </form>
-
-        {/* Status messages */}
-        {error && (
-          <p id="download-error" className="text-xs sm:text-sm text-red-400" role="alert">{error}</p>
-        )}
-        {error && videoId && !loadingFormats && (
-          <button
-            type="button"
-            onClick={() => void fetchFormats(videoId)}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-navlink px-5 py-3 text-xs sm:text-sm font-semibold text-Eltext backdrop-blur-sm transition hover:text-primary hover:ring-card1/40 cursor-pointer"
-          >
-            <Download size={14} aria-hidden="true" />
-            Refresh formats
-          </button>
-        )}
-        {loadingFormats && (
-          <div className="flex items-center gap-2.5 text-xs sm:text-sm text-secondry">
-            <div className="h-4 w-4 rounded-full border-2 border-rose-400 border-t-transparent animate-spin shrink-0" />
-            Checking available formats…
-          </div>
-        )}
-        {title && !loadingFormats && (
-          <p className="text-xs sm:text-sm font-semibold text-primary truncate">{title}</p>
-        )}
-
-        {/* Video preview */}
-        {videoId && (
-          <div className="overflow-hidden rounded-2xl bg-black shadow-xl shadow-black/30">
-            <div className="aspect-video w-full">
-              <iframe
-                title={title ? `Preview of ${title}` : 'YouTube video preview'}
-                src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&playsinline=1&rel=0`}
-                className="h-full w-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                allowFullScreen
+      {/* Add Image & Filter Bar */}
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 mb-6 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <form onSubmit={handleAddImage} className="flex-1">
+            <label htmlFor="image-url-input" className="sr-only">
+              Add image URL
+            </label>
+            <div className="flex items-center gap-2 rounded-2xl bg-cardcl/80 px-4 py-1 shadow-lg shadow-black/10 backdrop-blur-md focus-within:ring-2 focus-within:ring-rose-400/50">
+              <ImageIcon size={16} className="shrink-0 text-secondry" aria-hidden="true" />
+              <input
+                id="image-url-input"
+                type="text"
+                value={newUrl}
+                onChange={(e) => {
+                  setNewUrl(e.target.value)
+                  if (error) setError('')
+                }}
+                placeholder="Paste an image URL to add to the grid…"
+                className="min-w-0 flex-1 bg-transparent py-3 text-xs sm:text-sm text-primary outline-none placeholder:text-secondry/40"
               />
-            </div>
-          </div>
-        )}
-
-        {/* Direct media preview */}
-        {!videoId && getDirectUrl(source) && (
-          <MediaPreview key={getDirectUrl(source)} url={getDirectUrl(source)} />
-        )}
-
-        {/* Direct URL download */}
-        {!videoId && getDirectUrl(source) && !loadingFormats && (
-          <button
-            type="button"
-            onClick={() => void handleDirectDownload()}
-            disabled={loadingDirectDownload}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-500 px-5 py-3 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition hover:bg-rose-400 active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
-          >
-            <Download size={15} aria-hidden="true" />
-            {loadingDirectDownload ? 'Downloading…' : 'Download file'}
-          </button>
-        )}
-
-        {/* Format sections */}
-        {!loadingFormats && !error && formats.length > 0 && (
-          <div className="space-y-5">
-            <div>
-              <div className="mb-3 flex items-center gap-2">
-                <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-rose-500/10">
-                  <Download className="h-3.5 w-3.5 text-rose-400" aria-hidden="true" />
-                </div>
-                <span className="text-xs sm:text-sm font-bold text-primary">Select a Format</span>
-              </div>
-              <div ref={formatListRef} className="relative">
+              {newUrl && (
                 <button
                   type="button"
-                  onClick={() => setShowFormatList((open) => !open)}
-                  aria-haspopup="listbox"
-                  aria-expanded={showFormatList}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-card1/15 bg-cardcl/80 px-4 py-3.5 text-left shadow-lg shadow-black/10 backdrop-blur-md transition hover:border-card1/30 focus:outline-none focus:ring-2 focus:ring-rose-400/50"
+                  onClick={() => setNewUrl('')}
+                  aria-label="Clear URL"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-secondry transition hover:text-primary"
                 >
-                  {selectedFormat ? (
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs sm:text-sm font-semibold text-primary">{selectedFormat.label}</span>
-                      <span className="mt-0.5 block truncate text-[10px] sm:text-xs text-secondry">
-                        {selectedFormat.kind.replace('+', ' + ')} · {selectedFormat.extension.toUpperCase()}
-                        {selectedFormat.size ? ` · ${(selectedFormat.size / 1024 / 1024).toFixed(1)} MB` : ''}
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="flex-1 text-xs sm:text-sm text-secondry/60">Choose a format…</span>
-                  )}
-                  <ChevronDown
-                    size={16}
-                    aria-hidden="true"
-                    className={`shrink-0 text-secondry transition-transform duration-200 ${showFormatList ? 'rotate-180' : ''}`}
-                  />
+                  <X size={15} aria-hidden="true" />
                 </button>
-
-                {showFormatList && (
-                  <div
-                    role="listbox"
-                    aria-label="Download format"
-                    className="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-72 flex-col gap-1 overflow-y-auto rounded-2xl border border-card1/15 bg-backnav/95 p-1.5 shadow-2xl shadow-black/30 backdrop-blur-xl"
-                    >
-                    {(['audio', 'video'] as const).map((section) => {
-                      const sectionFormats = formats.filter((format) =>
-                        section === 'audio' ? !format.kind.includes('video') : format.kind.includes('video')
-                      )
-                      if (!sectionFormats.length) return null
-                      return (
-                        <div key={section} className="flex flex-col gap-1">
-                          <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-secondry/60">
-                            {section} Formats
-                          </p>
-                          {sectionFormats.map((format) => {
-                            const isSelected = selectedFormat != null && formatKey(format) === formatKey(selectedFormat)
-                            return (
-                              <button
-                                key={formatKey(format)}
-                                type="button"
-                                role="option"
-                                aria-selected={isSelected}
-                                onClick={() => {
-                                  setSelectedFormat(format)
-                                  setShowFormatList(false)
-                                  setError('')
-                                }}
-                                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
-                                  isSelected ? 'bg-rose-500/10 text-primary' : 'text-primary hover:bg-white/6'
-                                }`}
-                              >
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-xs sm:text-sm font-semibold">{format.label}</span>
-                                  <span className="mt-0.5 block truncate text-[10px] sm:text-xs text-secondry">
-                                    {format.kind.replace('+', ' + ')}
-                                    {format.size ? ` · ${(format.size / 1024 / 1024).toFixed(1)} MB` : ''}
-                                  </span>
-                                </span>
-                                <span
-                                  className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                                    section === 'audio' ? 'bg-rose-500/10 text-rose-400' : 'bg-amber-400/10 text-amber-400'
-                                  }`}
-                                >
-                                  {format.extension}
-                                </span>
-                                {isSelected && <Check size={14} className="shrink-0 text-rose-400" aria-hidden="true" />}
-                              </button>
-                            )
-                          })}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
+              )}
+              <button
+                type="submit"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-400 active:scale-95"
+              >
+                <Plus size={14} aria-hidden="true" />
+                Add
+              </button>
             </div>
+          </form>
 
-            {selectedFormat && (
-              <div className="rounded-2xl border border-card1/15 bg-cardcl/60 px-4 py-3 sm:px-5 backdrop-blur-sm">
-                <div className="flex items-center justify-between gap-1">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs sm:text-sm font-semibold text-primary">{selectedFormat.label}</p>
-                    <p className="mt-0.5 text-[10px] sm:text-xs text-secondry">
-                      {selectedFormat.kind.replace('+', ' + ')} · {selectedFormat.extension}
-                      {selectedFormat.size ? ` · ${(selectedFormat.size / 1024 / 1024).toFixed(1)} MB` : ''}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleDownload(selectedFormat)}
-                    disabled={loadingFormat !== null}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-[11px] sm:text-xs font-semibold text-white shadow-md shadow-rose-500/20 transition hover:bg-rose-400 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Download size={13} aria-hidden="true" />
-                    {loadingFormat === selectedFormat.itag ? 'Preparing…' : 'Download'}
-                  </button>
-                </div>
-                {loadingFormat === selectedFormat.itag && (
-                  <div
-                    className="mt-3"
-                    role="status"
-                    aria-label={downloadProgress ? `Download ${downloadProgress}% complete` : 'Download in progress'}
-                  >
-                    <div className="h-1 overflow-hidden rounded-full bg-card1/20">
-                      <div
-                        className={`h-full rounded-full bg-rose-500 transition-[width] duration-200 ${
-                          downloadProgress ? '' : 'w-1/3 animate-pulse'
+          <button
+            type="button"
+            onClick={() => setFilterLikedOnly((prev) => !prev)}
+            className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold backdrop-blur-md transition cursor-pointer ${
+              filterLikedOnly
+                ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/20'
+                : 'bg-cardcl/80 text-secondry hover:text-primary shadow-lg shadow-black/10'
+            }`}
+          >
+            <Heart
+              size={15}
+              className={filterLikedOnly ? 'fill-white text-white' : 'text-rose-400'}
+              aria-hidden="true"
+            />
+            Favorites ({likedIds.size})
+          </button>
+        </div>
+
+        {error && (
+          <p className="text-xs sm:text-sm text-red-400" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+
+      {/* Image Grid */}
+      <div className="mx-auto max-w-5xl px-4 sm:px-6">
+        {visibleImages.length === 0 ? (
+          <div className="rounded-2xl border border-card1/15 bg-cardcl/50 py-16 text-center">
+            <Heart className="mx-auto h-8 w-8 text-secondry/40 mb-2" aria-hidden="true" />
+            <p className="text-sm font-medium text-secondry">No favorite images yet.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleImages.map((item) => {
+              const isLiked = likedIds.has(item.id)
+              const isDownloading = downloadingIds.has(item.id)
+
+              return (
+                <div
+                  key={item.id}
+                  className="group relative overflow-hidden rounded-2xl border border-card1/15 bg-cardcl/80 shadow-lg shadow-black/15 backdrop-blur-md transition hover:border-card1/30"
+                >
+                  {/* Image Container */}
+                  <div className="relative aspect-4/3 w-full overflow-hidden bg-black/40">
+                    <Image
+                      src={item.url}
+                      alt={item.title}
+                      fill
+                      unoptimized
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      className="object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+
+                    {/* Subtle gradient overlay for button legibility */}
+                    <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent opacity-80 transition-opacity group-hover:opacity-100" />
+
+                    {/* Top-right Love Button */}
+                    <button
+                      type="button"
+                      onClick={() => toggleLike(item.id)}
+                      aria-label={isLiked ? `Unlike ${item.title}` : `Love ${item.title}`}
+                      aria-pressed={isLiked}
+                      className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-md transition hover:bg-black/70 active:scale-90 cursor-pointer"
+                    >
+                      <Heart
+                        size={17}
+                        className={`transition-colors ${
+                          isLiked ? 'fill-rose-500 text-rose-500' : 'text-white'
                         }`}
-                        style={downloadProgress ? { width: `${downloadProgress}%` } : undefined}
+                        aria-hidden="true"
                       />
-                    </div>
-                    <p className="mt-1 text-right text-[10px] text-secondry">
-                      {downloadProgress ? `${downloadProgress}%` : 'Preparing…'}
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
+                    </button>
 
-            <button
-              type="button"
-              onClick={() => { if (videoId) void fetchFormats(videoId) }}
-              className="w-full rounded-xl bg-navlink px-5 py-3 text-xs sm:text-sm font-semibold text-Eltext backdrop-blur-sm transition hover:text-primary hover:ring-card1/40 cursor-pointer"
-            >
-              Refresh formats
-            </button>
+                    {/* Bottom Bar: Title & Download Icon Button */}
+                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 p-3">
+                      <p className="truncate text-xs sm:text-sm font-semibold text-white drop-shadow">
+                        {item.title}
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadImage(item)}
+                        disabled={isDownloading}
+                        aria-label={`Download ${item.title}`}
+                        title="Download image"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md shadow-rose-500/30 transition hover:bg-rose-400 active:scale-90 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+                      >
+                        {isDownloading ? (
+                          <span className="h-4 w-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                        ) : (
+                          <Download size={16} aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
           </div>
         )}
       </div>
@@ -722,7 +442,7 @@ function DownloadForm() {
 export default function DownloadPage() {
   return (
     <Suspense fallback={<main className="min-h-screen bg-cardcl text-primary" />}>
-      <DownloadForm />
+      <ImageGalleryGrid />
     </Suspense>
   )
 }

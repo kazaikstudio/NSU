@@ -1,6 +1,6 @@
 'use client'
 
-import { Download, Headphones, Play, Search } from 'lucide-react'
+import { Headphones, ImageIcon, Play, Search } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 
@@ -19,7 +19,7 @@ const DockBar = ({ onScrollToSearch, searchHref }: DockBarProps) => {
   const router = useRouter()
   const isAudio = pathname === '/Audio'
   const isVideo = pathname === '/' || pathname.startsWith('/video/')
-  const isDownload = pathname === '/downloads'
+  const isPictures = pathname === '/pictures'
   const isSearch = pathname === '/search'
   const resolvedSearchHref = searchHref ?? '/search'
   const [isMobile, setIsMobile] = useState<boolean>(() =>
@@ -35,7 +35,7 @@ const DockBar = ({ onScrollToSearch, searchHref }: DockBarProps) => {
 
   useEffect(() => {
     router.prefetch(resolvedSearchHref)
-    router.prefetch('/downloads')
+    router.prefetch('/pictures')
   }, [router, resolvedSearchHref])
 
   const activeClass =
@@ -57,10 +57,10 @@ const DockBar = ({ onScrollToSearch, searchHref }: DockBarProps) => {
       className: isAudio ? activeClass : inactiveClass
     },
     {
-      icon: <Download aria-hidden="true" />,
-      label: 'Downloads',
-      onClick: () => router.push('/downloads'),
-      className: isDownload ? activeClass : inactiveClass
+      icon: <ImageIcon aria-hidden="true" />,
+      label: 'Pictures',
+      onClick: () => router.push('/pictures'),
+      className: isPictures ? activeClass : inactiveClass
     },
     {
       icon: <Search aria-hidden="true" />,
