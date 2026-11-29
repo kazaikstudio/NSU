@@ -38,8 +38,7 @@ const DockBar = ({ onScrollToSearch, searchHref }: DockBarProps) => {
     router.prefetch('/pictures')
   }, [router, resolvedSearchHref])
 
-  const activeClass =
-    'bg-linear-to-r from-rose-500 to-pink-500 text-white shadow-lg shadow-rose-500/30'
+  const activeClass = 'dock-active'
   const inactiveClass =
     'text-white/40 hover:text-white/80 hover:bg-white/[0.06]'
 

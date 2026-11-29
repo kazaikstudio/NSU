@@ -35,6 +35,22 @@
   outline: none;
 }
 
+.dock-item:not(.dock-active):hover {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Explicit active style keeps the gradient visible in the static Pages build,
+   where this unlayered stylesheet overrides Tailwind's layered utilities. */
+.dock-item.dock-active {
+  background-color: transparent;
+  background-image: linear-gradient(to right, #ff2357, #f6339a);
+  color: #fff;
+  box-shadow:
+    0 10px 15px -3px rgba(255, 35, 87, 0.3),
+    0 4px 6px -4px rgba(255, 35, 87, 0.3);
+}
+
 .dock-icon {
   display: flex;
   align-items: center;
