@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "github-pages/**"
+      - "index.html"
+      - ".nojekyll"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
