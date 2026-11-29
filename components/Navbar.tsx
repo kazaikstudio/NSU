@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Download, Moon, Sun } from 'lucide-react';
+import { Download, Moon, Sun, X } from 'lucide-react';
 import { useClickOutside } from "./useClickOutside";
 import { usePathname, useRouter } from 'next/navigation';
 
@@ -14,6 +14,7 @@ interface DownloadEntry {
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isDownloadsOpen, setIsDownloadsOpen] = useState(false);
   const [downloadEntries, setDownloadEntries] = useState<DownloadEntry[]>([]);
   const [isDark, setIsDark] = useState(false);
   const [isChromeHidden, setIsChromeHidden] = useState(false);
@@ -23,6 +24,7 @@ const Navbar = () => {
 
   useClickOutside(navRef, () => {
     if (isOpen) setIsOpen(false);
+    if (isDownloadsOpen) setIsDownloadsOpen(false);
   });
 
   useEffect(() => {
@@ -106,6 +108,11 @@ const Navbar = () => {
     window.localStorage.setItem('nsu-theme', nextIsDark ? 'dark' : 'light');
   };
 
+  const toggleDownloads = () => {
+    setIsOpen(false);
+    setIsDownloadsOpen((open) => !open);
+  };
+
   const activeDownloads = downloadEntries.filter((entry) => entry.status === 'downloading');
 
   return (
@@ -185,13 +192,16 @@ const Navbar = () => {
         <div className="hidden md:flex min-w-0 flex-1 items-center justify-end">
           <button
             type="button"
-            onClick={() => pathname === '/downloads' ? router.back() : router.push('/downloads')}
-            title={pathname === '/downloads' ? 'Go back' : 'Open downloads'}
-            aria-label={pathname === '/downloads' ? 'Go back' : 'Open downloads'}
-            className={`mr-4 flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-navlink transition hover:bg-amber-400/20 ${pathname === '/downloads' ? 'bg-amber-400/20' : ''}`}
+            onClick={toggleDownloads}
+            title={isDownloadsOpen ? 'Close downloads' : 'Open downloads'}
+            aria-label={isDownloadsOpen ? 'Close downloads' : 'Open downloads'}
+            aria-expanded={isDownloadsOpen}
+            aria-controls="downloads-panel"
+            aria-pressed={isDownloadsOpen}
+            className={`mr-4 flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-navlink transition hover:bg-amber-400/20 ${isDownloadsOpen ? 'bg-amber-400/20' : ''}`}
           >
-            <Download size={16} aria-hidden="true" />
-            {activeDownloads.length > 0 ? (
+            {isDownloadsOpen ? <X size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
+            {!isDownloadsOpen && activeDownloads.length > 0 ? (
               <span className="rounded-full bg-navlink px-2 py-0.5 text-[10px] font-bold text-slate-950">
                 {activeDownloads.length}
               </span>
@@ -252,13 +262,16 @@ const Navbar = () => {
         <div className="flex items-center gap-2 md:hidden">
           <button
             type="button"
-            onClick={() => pathname === '/downloads' ? router.back() : router.push('/downloads')}
-            title={pathname === '/downloads' ? 'Go back' : 'Open downloads'}
-            aria-label={pathname === '/downloads' ? 'Go back' : 'Open downloads'}
-            className={`flex items-center gap-2 rounded-lg p-2 text-primary transition hover:bg-gray-700/10 dark:hover:bg-zinc-800 ${pathname === '/downloads' ? 'bg-gray-700/10 dark:bg-zinc-800' : ''}`}
+            onClick={toggleDownloads}
+            title={isDownloadsOpen ? 'Close downloads' : 'Open downloads'}
+            aria-label={isDownloadsOpen ? 'Close downloads' : 'Open downloads'}
+            aria-expanded={isDownloadsOpen}
+            aria-controls="downloads-panel"
+            aria-pressed={isDownloadsOpen}
+            className={`flex items-center gap-2 rounded-lg p-2 text-primary transition hover:bg-gray-700/10 dark:hover:bg-zinc-800 ${isDownloadsOpen ? 'bg-amber-400/20 text-navlink' : ''}`}
           >
-            <Download size={18} aria-hidden="true" />
-            {activeDownloads.length > 0 ? (
+            {isDownloadsOpen ? <X size={18} aria-hidden="true" /> : <Download size={18} aria-hidden="true" />}
+            {!isDownloadsOpen && activeDownloads.length > 0 ? (
               <span className="rounded-full bg-navlink px-2 py-0.5 text-[10px] font-bold text-slate-950">
                 {activeDownloads.length}
               </span>
@@ -277,7 +290,10 @@ const Navbar = () => {
 
           {/* Hamburger Menu Button */}
           <button
-            onClick={() => setIsOpen((prev) => !prev)}
+            onClick={() => {
+              setIsDownloadsOpen(false);
+              setIsOpen((prev) => !prev);
+            }}
             type="button"
             className="shrink-0 p-2 text-primary hover:bg-gray-700/10 dark:hover:bg-zinc-800 rounded-lg focus:outline-none transition-colors"
             aria-controls="mobile-menu"
@@ -299,6 +315,73 @@ const Navbar = () => {
           </button>
         </div>
       </nav>
+
+      {/* Downloads Toggle Panel */}
+      {isDownloadsOpen && (
+        <div
+          id="downloads-panel"
+          className="absolute top-full left-4 right-4 mt-2 overflow-hidden rounded-2xl border border-zinc-800 bg-backnav p-2 shadow-2xl backdrop-blur-xl z-50 md:left-auto md:right-6 md:w-80"
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-card1/10 px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-primary">Downloads</p>
+              <p className="text-[11px] text-secondry">
+                {activeDownloads.length > 0
+                  ? `${activeDownloads.length} in progress`
+                  : 'Recent activity'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsDownloadsOpen(false)}
+              aria-label="Close downloads"
+              className="shrink-0 rounded-lg p-1.5 text-secondry transition hover:bg-gray-700/10 hover:text-primary dark:hover:bg-zinc-800"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="max-h-64 overflow-y-auto py-1">
+            {downloadEntries.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-secondry">
+                No downloads yet.
+              </p>
+            ) : (
+              downloadEntries.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="flex items-center gap-2 rounded-xl px-3 py-2"
+                >
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      entry.status === 'downloading'
+                        ? 'bg-amber-400'
+                        : entry.status === 'done'
+                          ? 'bg-emerald-500'
+                          : 'bg-red-500'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 truncate text-xs text-primary">
+                    {entry.title}
+                  </span>
+                  <span className="shrink-0 text-[10px] font-semibold uppercase text-secondry">
+                    {entry.status}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+
+          <Link
+            href="/downloads"
+            onClick={() => setIsDownloadsOpen(false)}
+            className="flex items-center justify-center gap-2 border-t border-card1/10 px-3 py-2.5 text-xs font-semibold text-navlink transition hover:bg-amber-400/10"
+          >
+            View all downloads
+          </Link>
+        </div>
+      )}
 
       {/* Mobile Dropdown Menu */}
       {isOpen && (
