@@ -107,6 +107,18 @@ interface DashboardDataCache {
 // when the module is re-evaluated, i.e. on a full browser refresh.
 let dashboardDataCache: DashboardDataCache | null = null;
 
+async function readDashboardJson(response: Response) {
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    return {};
+  }
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+}
+
 export default function DashboardApp({ user }: { user: DashboardUser }) {
   const router = useRouter();
   const [activePage, setActivePage] = useState<NavPage>('dashboard');
@@ -162,6 +174,13 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     if (dashboardDataCache) return;
 
     const loadDashboardData = async () => {
+      // Static exports (GitHub Pages) have no API routes, so never hit the network
+      // there — doing so only produces 404s and HTML/JSON parse errors.
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+        setArtistMessage('Dashboard data is unavailable in the static GitHub Pages build.');
+        return;
+      }
+
       try {
         // Legacy member-profile cleanup runs concurrently with the data load
         // instead of blocking it; it can not fail the dashboard either.
@@ -174,6 +193,12 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
           fetch('/api/dashboard/storage'),
           fetch('/api/dashboard/regions'),
         ]);
+
+        const isJson = (res: Response) => (res.headers.get('content-type') || '').toLowerCase().includes('application/json');
+        if (![artistsResponse, membersResponse, mediaResponse, historyResponse, storageResponse, regionsResponse].every(isJson)) {
+          throw new Error('Unable to load dashboard data');
+        }
+
         const artistsData = await artistsResponse.json();
         const membersData = await membersResponse.json();
         const mediaData = await mediaResponse.json();
@@ -233,7 +258,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       try {
         const response = await fetch('/api/dashboard/artists');
         if (!response.ok) return;
-        const data = await response.json();
+        const data = await readDashboardJson(response);
         const artists = Array.isArray(data.artists) ? data.artists : [];
         if (cancelled) return;
         setArtists(artists);
@@ -314,7 +339,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newArtistName, genre: newArtistGenre }),
       });
-      const data = await response.json();
+      const data = await readDashboardJson(response);
       if (!response.ok) throw new Error(data.error || 'Unable to save artist');
 
       setArtistCreateProgress(100);
@@ -350,7 +375,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(values),
         });
-        const data = await response.json();
+        const data = await readDashboardJson(response);
         if (!response.ok) throw new Error(data.error || 'Unable to save member');
 
         setMembers((prev) => prev.map((member) => member.id === editingMember.id ? data.member : member));
@@ -361,7 +386,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(values),
         });
-        const data = await response.json();
+        const data = await readDashboardJson(response);
         if (!response.ok) throw new Error(data.error || 'Unable to save member');
 
         setMembers((prev) => [data.member, ...prev]);

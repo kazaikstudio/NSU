@@ -45,13 +45,20 @@ export default function DashboardSession() {
     }
 
     const hydrateFromServer = async () => {
+      // Static exports have no API routes.
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+        setIsHydrated(true);
+        return;
+      }
+
       try {
         const response = await fetch('/api/dashboard/session', {
           cache: 'no-store',
           credentials: 'same-origin',
         });
 
-        if (response.ok) {
+        const contentType = response.headers.get('content-type') || '';
+        if (response.ok && contentType.toLowerCase().includes('application/json')) {
           const data = await response.json();
           const user = data.user as Partial<DashboardUser> | undefined;
 

@@ -184,6 +184,22 @@ export default function ArtistDetailPage() {
         return;
       }
 
+      // Static exports (GitHub Pages) have no API routes.
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+        const fallbackArtist = getArtistById(params.id);
+        if (fallbackArtist) {
+          setArtist(fallbackArtist as Artist);
+          setArtistNameDraft(fallbackArtist.name);
+          setArtistGenreDraft(fallbackArtist.genre);
+          setBannerUrl((fallbackArtist?.bannerUrl as string | null) || null);
+          setProfileUrl((fallbackArtist?.profileUrl as string | null) || null);
+        } else {
+          setArtist(null);
+        }
+        setLoadingArtist(false);
+        return;
+      }
+
       setLoadingArtist(true);
       const minimumDelay = new Promise((resolve) => window.setTimeout(resolve, 500));
 
@@ -194,6 +210,11 @@ export default function ArtistDetailPage() {
         ]).then(([artistResponse]) => artistResponse);
 
         if (!response.ok) {
+          throw new Error(`Artist API returned ${response.status}`);
+        }
+
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.toLowerCase().includes('application/json')) {
           throw new Error(`Artist API returned ${response.status}`);
         }
 
@@ -212,7 +233,7 @@ export default function ArtistDetailPage() {
               if (!mediaResponse.ok) {
                 throw new Error(`Artist media API returned ${mediaResponse.status}`);
               }
-              const mediaData = await mediaResponse.json();
+              const mediaData = await mediaResponse.json().catch(() => ({}));
               if (!ignore) {
                 const media = mediaData.media || [];
                 const bannerMedia = media.find((item: Track) => item.kind === 'banner');
@@ -281,9 +302,12 @@ export default function ArtistDetailPage() {
     let ignore = false;
 
     const loadAllArtists = async () => {
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
       try {
         const response = await fetch('/api/dashboard/artists', { cache: 'no-store' });
         if (!response.ok) return;
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.toLowerCase().includes('application/json')) return;
         const data = await response.json();
         const artists = Array.isArray(data.artists) ? data.artists : [];
         if (!ignore) {

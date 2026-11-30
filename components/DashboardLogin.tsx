@@ -17,12 +17,36 @@ export default function DashboardLogin({ onLogin }: Props) {
     setError('');
     setLoading(true);
 
+    const fallbackEmail = process.env.NEXT_PUBLIC_DASHBOARD_EMAIL || 'nollstudio@gmail.com';
+    const fallbackPassword = process.env.NEXT_PUBLIC_DASHBOARD_PASSWORD || '12345';
+
+    // Static exports (GitHub Pages) have no API routes, so never hit the network
+    // there — doing so only produces 404s and HTML/JSON parse errors.
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+      if (email === fallbackEmail && password === fallbackPassword) {
+        onLogin?.({
+          email: fallbackEmail,
+          full_name: 'Admin User',
+          role: 'admin',
+        });
+      } else {
+        setError('Login failed');
+      }
+      setLoading(false);
+      return;
+    }
+
     try {
       const response = await fetch('/api/dashboard/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().includes('application/json')) {
+        throw new Error('Login failed');
+      }
 
       const data = await response.json();
 
@@ -33,9 +57,6 @@ export default function DashboardLogin({ onLogin }: Props) {
       const user = data.user || { email, full_name: 'Admin User', role: 'admin' };
       onLogin?.(user);
     } catch (err) {
-      const fallbackEmail = process.env.NEXT_PUBLIC_DASHBOARD_EMAIL || 'nollstudio@gmail.com';
-      const fallbackPassword = process.env.NEXT_PUBLIC_DASHBOARD_PASSWORD || '12345';
-
       if (email === fallbackEmail && password === fallbackPassword) {
         const fallbackUser = {
           email: fallbackEmail,
