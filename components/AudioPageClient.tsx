@@ -112,10 +112,17 @@ export default function AudioPageClient() {
     let cancelled = false;
 
     const loadArtists = async () => {
+      // Static exports have no API routes; skip the fetch instead of 404ing.
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
       try {
         const res = await fetch('/api/dashboard/artists', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Failed to load dashboard artists');
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.toLowerCase().includes('application/json')) {
+          throw new Error('Failed to load dashboard artists');
+        }
         const payload = await res.json();
-        if (!res.ok) throw new Error(payload.error || 'Failed to load dashboard artists');
+        if (!payload || typeof payload !== 'object') throw new Error('Failed to load dashboard artists');
 
         const mapped: TrendingArtist[] = (payload.artists as DashboardArtist[] || []).map((artist) => ({
           id: artist.id,

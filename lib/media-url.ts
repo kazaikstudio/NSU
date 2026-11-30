@@ -27,6 +27,7 @@ export function extractStoredFileId(url: string | null | undefined) {
 const recentTrackPlayRequests = new Map<string, number>();
 
 export function recordTrackPlay(fileUrl: string | null | undefined) {
+  if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
   if (!fileUrl) return;
   const fileId = extractStoredFileId(fileUrl);
   if (!fileId) return;

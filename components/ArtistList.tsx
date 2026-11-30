@@ -28,10 +28,19 @@ export default function ArtistList({ searchTerm }: { searchTerm: string }) {
     let cancelled = false;
 
     const loadArtists = async () => {
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+        setLoading(false);
+        return;
+      }
       try {
         const response = await fetch('/api/dashboard/artists', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Unable to load artists');
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.toLowerCase().includes('application/json')) {
+          throw new Error('Unable to load artists');
+        }
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Unable to load artists');
+        if (!data || typeof data !== 'object') throw new Error('Unable to load artists');
         if (cancelled) return;
         if (!Array.isArray(data.artists)) return;
         loadedOnceRef.current = true;
@@ -79,6 +88,7 @@ export default function ArtistList({ searchTerm }: { searchTerm: string }) {
   );
 
   const preloadArtist = (artistId: string) => {
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
     void Promise.all([
       getClientCachedData(`artist:${artistId}`, async () => {
         const response = await fetch(`/api/dashboard/artists/${encodeURIComponent(artistId)}`);

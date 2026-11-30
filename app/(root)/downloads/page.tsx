@@ -126,8 +126,12 @@ export default function DownloadsPage() {
     setFormatsLoading(true);
     try {
       const response = await fetch(`/api/youtube/formats?id=${encodeURIComponent(entry.sourceVideoId)}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Unable to fetch formats.');
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().includes('application/json')) {
+        throw new Error('Unable to fetch formats.');
+      }
       const payload = await response.json() as { formats?: DownloadFormat[]; error?: string };
-      if (!response.ok) throw new Error(payload.error || 'Unable to fetch formats.');
       setFormats(payload.formats || []);
     } catch (error) {
       setFormatsError(error instanceof Error ? error.message : 'Unable to fetch formats.');

@@ -41,6 +41,14 @@ export function readCachedAudioData(): AudioPageResponse | null {
 }
 
 export async function fetchAudioData(): Promise<AudioPageResponse> {
+  // Static exports have no API routes, so never hit the network there — doing so
+  // only produces 404s and HTML/JSON parse errors in the console.
+  if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+    const cached = readCachedAudioData();
+    if (cached) return cached;
+    return { tracks: [], storageItems: [], fallback: true };
+  }
+
   if (inFlight) return inFlight;
 
   inFlight = (async () => {
@@ -50,6 +58,10 @@ export async function fetchAudioData(): Promise<AudioPageResponse> {
       const response = await fetch('/api/audio', { signal: controller.signal });
       if (!response.ok) {
         throw new Error(response.statusText || 'Failed to load audio data');
+      }
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().includes('application/json')) {
+        throw new Error('Failed to load audio data');
       }
       const data = (await response.json()) as AudioPageResponse;
       // Never overwrite good cached data with a fallback/demo payload — a
