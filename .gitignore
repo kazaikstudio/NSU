@@ -43,3 +43,11 @@ next-env.d.ts
 # python
 __pycache__/
 *.py[cod]
+
+# locally uploaded media (keep the empty folder placeholders)
+/Storage/Pic/*
+!/Storage/Pic/.gitkeep
+/Storage/Audios/*
+!/Storage/Audios/.gitkeep
+/Storage/videos/*
+!/Storage/videos/.gitkeep

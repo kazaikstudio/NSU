@@ -1,5 +1,6 @@
 // lib/db.ts
 import { Pool, PoolClient } from 'pg';
+import { jsonPool } from './json-db';
 
 type DatabasePool = Pick<Pool, 'query' | 'connect' | 'end'>;
 
@@ -86,20 +87,26 @@ export function buildDatabasePoolConfig({
   };
 }
 
-const pool = hasConfiguredDatabase
+const preferJson = process.env.USE_JSON_DB === '1';
+const pgPool = !preferJson && hasConfiguredDatabase
   ? new Pool(buildDatabasePoolConfig({ connectionString }))
   : null;
+
+// When no PostgreSQL connection is configured, the JSON files in `db/` back
+// the same query API. USE_JSON_DB=1 forces that mode; DISABLE_JSON_DB=1 restores
+// the old no-op pool for environments that intentionally have no database.
+export const isUsingJsonDatabase = preferJson || (!pgPool && process.env.DISABLE_JSON_DB !== '1');
 
 // A pg pool emits 'error' when an idle client dies (e.g. the database
 // restarts or the network drops). Without a listener that event is an
 // uncaught exception and takes the whole process down; instead, mark the pool
 // unavailable so the next request transparently reconnects.
-pool?.on('error', (err) => {
+pgPool?.on('error', (err) => {
   warnDatabaseIssue('Idle database client error; marking pool unavailable for reconnection.', err);
   databaseAvailable = false;
 });
 
-let databaseAvailable = Boolean(pool);
+let databaseAvailable = Boolean(pgPool);
 
 const createNoopPool = (): DatabasePool => ({
   async query() {
@@ -154,7 +161,7 @@ let recoveryPromise: Promise<boolean> | null = null;
 // rejecting every request for the lifetime of the process. Only one attempt
 // runs at a time; concurrent callers share the same attempt.
 function recoverDatabase(): Promise<boolean> {
-  if (!pool) return Promise.resolve(false);
+  if (!pgPool) return Promise.resolve(false);
 
   if (!recoveryPromise) {
     let client: PoolClient | null = null;
@@ -182,13 +189,13 @@ type ConnectMethod = Pool['connect'];
 let originalQuery!: QueryMethod;
 let originalConnect!: ConnectMethod;
 
-if (pool) {
-  originalQuery = pool.query.bind(pool);
-  originalConnect = pool.connect.bind(pool);
+if (pgPool) {
+  originalQuery = pgPool.query.bind(pgPool);
+  originalConnect = pgPool.connect.bind(pgPool);
 
   const ensureAvailable = async (): Promise<boolean> => databaseAvailable || recoverDatabase();
 
-  pool.query = (async (...args: Parameters<QueryMethod>) => {
+  pgPool.query = (async (...args: Parameters<QueryMethod>) => {
     const available = await ensureAvailable();
     if (!available) {
       throw new Error('Database is not configured or not reachable');
@@ -203,7 +210,7 @@ if (pool) {
   // client and then waited forever for the callback that never fired. Mirror
   // pg's real connect contract: callback form `(err, client, release)` and
   // promise form `Promise<PoolClient>`.
-  pool.connect = ((...args: unknown[]) => {
+  pgPool.connect = ((...args: unknown[]) => {
     const callback =
       typeof args[0] === 'function'
         ? (args[0] as (err: Error | undefined, client?: PoolClient, release?: (err?: Error) => void) => void)
@@ -372,8 +379,12 @@ const schemaBatches: string[] = [
 ];
 
 const initDatabase = async () => {
-  if (!pool) {
-    databaseAvailable = false;
+  if (!pgPool) {
+    if (isUsingJsonDatabase) {
+      console.log('JSON database enabled: using the .json tables in db/.');
+    } else {
+      databaseAvailable = false;
+    }
     return;
   }
 
@@ -409,4 +420,4 @@ export async function ensureDatabaseReady() {
   await databaseReady;
 }
 
-export default (pool ?? noopPool) as Pool;
+export default (pgPool ?? (isUsingJsonDatabase ? jsonPool : noopPool)) as Pool;

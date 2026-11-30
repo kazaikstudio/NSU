@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import pool, { ensureDatabaseReady } from '@/lib/db';
-import { saveFileLocally } from '@/lib/local-storage';
+import { saveFileLocally, deleteLocalUpload } from '@/lib/local-storage';
 import { deleteStoredObject, uploadToBucket } from '@/lib/railway-storage';
 import { recordActivity } from '@/lib/activity';
 
@@ -130,8 +130,11 @@ export async function PUT(request: Request, context: Context) {
     }
 
     const previous = previousThumbnail.rows[0];
-    if (thumbnail instanceof File && previous?.thumbnailDriveFileId) {
-      await Promise.allSettled([deleteStoredObject(previous.thumbnailDriveFileId)]);
+    if (thumbnail instanceof File && previous) {
+      await Promise.allSettled([
+        ...(previous.thumbnailDriveFileId ? [deleteStoredObject(previous.thumbnailDriveFileId)] : []),
+        deleteLocalUpload(previous.thumbnailUrl),
+      ]);
     }
 
     await recordActivity({
@@ -207,8 +210,8 @@ export async function DELETE(request: Request, context: Context) {
     }
 
     await ensureMediaTable();
-    const { rows } = await pool.query<{ id: string; driveFileId: string | null; thumbnailDriveFileId: string | null; kind: string }>(
-      `SELECT id, kind, drive_file_id AS "driveFileId", thumbnail_drive_file_id AS "thumbnailDriveFileId" FROM artist_media WHERE id = $1 AND artist_id = $2`,
+    const { rows } = await pool.query<{ id: string; fileUrl: string | null; thumbnailUrl: string | null; driveFileId: string | null; thumbnailDriveFileId: string | null; kind: string }>(
+      `SELECT id, kind, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", drive_file_id AS "driveFileId", thumbnail_drive_file_id AS "thumbnailDriveFileId" FROM artist_media WHERE id = $1 AND artist_id = $2`,
       [mediaId, artistId]
     );
 
@@ -217,12 +220,12 @@ export async function DELETE(request: Request, context: Context) {
     }
 
     const media = rows[0];
-    if (media.driveFileId || media.thumbnailDriveFileId) {
-      await Promise.allSettled([
-        ...(media.driveFileId ? [deleteStoredObject(media.driveFileId)] : []),
-        ...(media.thumbnailDriveFileId ? [deleteStoredObject(media.thumbnailDriveFileId)] : []),
-      ]);
-    }
+    await Promise.allSettled([
+      ...(media.driveFileId ? [deleteStoredObject(media.driveFileId)] : []),
+      ...(media.thumbnailDriveFileId ? [deleteStoredObject(media.thumbnailDriveFileId)] : []),
+      deleteLocalUpload(media.fileUrl),
+      deleteLocalUpload(media.thumbnailUrl),
+    ]);
 
     await pool.query(`DELETE FROM artist_media WHERE id = $1 AND artist_id = $2`, [mediaId, artistId]);
 
@@ -297,11 +300,11 @@ export async function POST(request: Request, context: Context) {
       await ensureMediaTable();
 
       const previousMedia = kind === 'banner' || kind === 'profile'
-        ? await pool.query<{ id: string; driveFileId: string | null }>(
-          `SELECT id, drive_file_id AS "driveFileId" FROM artist_media WHERE artist_id = $1 AND kind = $2`,
+        ? await pool.query<{ id: string; fileUrl: string | null; driveFileId: string | null }>(
+          `SELECT id, file_url AS "fileUrl", drive_file_id AS "driveFileId" FROM artist_media WHERE artist_id = $1 AND kind = $2`,
           [artistId, kind]
         )
-        : { rows: [] as { id: string; driveFileId: string | null }[] };
+        : { rows: [] as { id: string; fileUrl: string | null; driveFileId: string | null }[] };
 
       const mediaId = `media-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const mediaTitle = title.trim() || (kind === 'banner' ? 'Artist Banner' : kind === 'profile' ? 'Artist Profile' : 'Track');
@@ -334,10 +337,10 @@ export async function POST(request: Request, context: Context) {
         await pool.query(`UPDATE artists SET ${kind === 'banner' ? 'banner_url' : 'profile_url'} = $1 WHERE id::text = $2`, [storageFile.publicUrl, artistId]);
         await pool.query('DELETE FROM artist_media WHERE id = ANY($1::text[])', [previousMedia.rows.map((media) => media.id)]);
         await Promise.allSettled(
-          previousMedia.rows
-            .map((media) => media.driveFileId)
-            .filter((fileId): fileId is string => Boolean(fileId))
-            .map((fileId) => deleteStoredObject(fileId))
+          previousMedia.rows.flatMap((media) => [
+            ...(media.driveFileId ? [deleteStoredObject(media.driveFileId)] : []),
+            deleteLocalUpload(media.fileUrl),
+          ])
         );
       }
 

@@ -1,6 +1,5 @@
 import { promises as fs } from 'fs';
 import path from 'path';
-import os from 'os';
 import { randomUUID } from 'crypto';
 
 export type LocalUpload = {
@@ -8,6 +7,10 @@ export type LocalUpload = {
   mimeType: string;
   bytes: ArrayBuffer;
 };
+
+export type LocalUploadFolder = 'Pic' | 'Audios' | 'videos';
+
+export const localUploadFolders: LocalUploadFolder[] = ['Pic', 'Audios', 'videos'];
 
 function sanitizeLocalFileName(name: string) {
   return name
@@ -21,11 +24,67 @@ function sanitizeLocalFileName(name: string) {
 
 export function getLocalUploadsDir() {
   const configured = process.env.LOCAL_UPLOAD_DIR && process.env.LOCAL_UPLOAD_DIR.trim();
-  return configured || path.join(os.tmpdir(), 'nsu-uploads');
+  return configured || path.join(process.cwd(), 'Storage');
+}
+
+// Media is grouped by type so the files are easy to inspect on disk. Anything
+// that is not recognised as audio or video goes into Pic.
+export function resolveLocalUploadFolder(mimeType: string, name = ''): LocalUploadFolder {
+  const mime = (mimeType || '').toLowerCase();
+  const extension = path.extname(name || '').toLowerCase();
+
+  if (mime.startsWith('video/') || ['.mp4', '.webm', '.mov', '.avi', '.mkv'].includes(extension)) {
+    return 'videos';
+  }
+
+  if (mime.startsWith('audio/') || ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'].includes(extension)) {
+    return 'Audios';
+  }
+
+  return 'Pic';
+}
+
+export function isInsideLocalUploads(target: string) {
+  const uploadsDir = path.normalize(getLocalUploadsDir());
+  const relative = path.relative(uploadsDir, path.normalize(target));
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+// Resolve a stored URL/path to a real file. New URLs contain the folder name
+// (e.g. /api/uploads/Pic/photo.png); older bare filenames are looked up in
+// each subfolder as a fallback.
+export async function findLocalUploadFile(relativePath: string): Promise<string | null> {
+  const uploadsDir = path.normalize(getLocalUploadsDir());
+  const clean = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+  const candidates = [clean, ...localUploadFolders.map((folder) => `${folder}/${clean}`)];
+
+  for (const candidate of candidates) {
+    const filePath = path.normalize(path.join(uploadsDir, candidate));
+    if (!isInsideLocalUploads(filePath)) continue;
+
+    try {
+      const stat = await fs.stat(filePath);
+      if (stat.isFile()) return filePath;
+    } catch {
+      // Try the next candidate.
+    }
+  }
+
+  return null;
+}
+
+export async function deleteLocalUpload(url: string | null | undefined) {
+  if (!url?.startsWith('/api/uploads/')) return;
+  const relativePath = decodeURIComponent(url.slice('/api/uploads/'.length));
+  const filePath = await findLocalUploadFile(relativePath);
+  if (filePath) {
+    await fs.unlink(filePath).catch(() => {});
+  }
 }
 
 export async function saveFileLocally(upload: LocalUpload) {
-  const uploadDir = getLocalUploadsDir();
+  const folder = resolveLocalUploadFolder(upload.mimeType, upload.name);
+  const uploadDir = path.join(getLocalUploadsDir(), folder);
   await fs.mkdir(uploadDir, { recursive: true });
 
   const extension = path.extname(upload.name) || '';
@@ -38,6 +97,7 @@ export async function saveFileLocally(upload: LocalUpload) {
     id: fileName,
     name: upload.name,
     mimeType: upload.mimeType,
-    publicUrl: `/api/uploads/${fileName}`,
+    folder,
+    publicUrl: `/api/uploads/${folder}/${fileName}`,
   };
 }

@@ -1,30 +1,17 @@
 import { NextResponse } from 'next/server';
-import { Pool } from 'pg';
 import { saveFileLocally } from '@/lib/local-storage';
 import { getConfiguredStorageEntries, uploadToBucket } from '@/lib/railway-storage';
 import { recordActivity } from '@/lib/activity';
 import { getInMemoryStorageItems, pushInMemoryStorageItem } from '@/lib/storage-items';
-import { getDatabaseConnectionString } from '@/lib/db';
+import pool from '@/lib/db';
 import { shouldTranscodeVideo, transcodeVideoToStreamable } from '@/lib/video-transcode';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 
-const connectionString = getDatabaseConnectionString();
-
-let pool: Pool | null = null;
-
-if (connectionString) {
-  pool = new Pool({ connectionString });
-}
-
 let storageTablesReady: Promise<void> | null = null;
 
 async function ensureStorageTable() {
-  if (!pool) {
-    return;
-  }
-
   if (!storageTablesReady) {
     storageTablesReady = (async () => {
       const client = await pool.connect();
@@ -65,10 +52,6 @@ async function ensureStorageTable() {
 }
 
 async function loadStorageItems(isTalkShowFilter: boolean, isPrimaryFilter: boolean) {
-  if (!pool) {
-    return { items: getInMemoryStorageItems().slice().reverse() };
-  }
-
   try {
     await ensureStorageTable();
 
@@ -259,19 +242,6 @@ export async function POST(request: Request) {
     file_url: publicUrl,
     created_at: new Date().toISOString(),
   };
-
-  if (!pool) {
-    const persistedItem = {
-      id: item.id,
-      title: item.title,
-      type: item.type,
-      fileUrl: item.file_url,
-      source,
-      createdAt: item.created_at,
-    };
-    pushInMemoryStorageItem(persistedItem);
-    return NextResponse.json({ item: persistedItem, uploadError });
-  }
 
   try {
     await ensureStorageTable();

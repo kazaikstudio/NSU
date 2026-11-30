@@ -1,20 +1,11 @@
 import { NextResponse } from 'next/server';
-import { Pool } from 'pg';
-import path from 'path';
-import { promises as fs } from 'fs';
-import { saveFileLocally, getLocalUploadsDir } from '@/lib/local-storage';
+import { saveFileLocally, deleteLocalUpload } from '@/lib/local-storage';
 import { deleteStoredObject, uploadToBucket } from '@/lib/railway-storage';
-import { deleteInMemoryStorageItem, updateInMemoryStorageItemTitle } from '@/lib/storage-items';
-import { getDatabaseConnectionString } from '@/lib/db';
+import pool from '@/lib/db';
 
 export const runtime = 'nodejs';
 
-const connectionString = getDatabaseConnectionString();
-let pool: Pool | null = null;
-if (connectionString) pool = new Pool({ connectionString });
-
 async function ensureStorageTable() {
-  if (!pool) return;
   const client = await pool.connect();
   try {
     await client.query(`
@@ -65,13 +56,6 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     }
   }
 
-  if (!pool) {
-    const updatedItem = updateInMemoryStorageItemTitle(id, title);
-    if (!updatedItem) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-
-    return NextResponse.json({ item: { id: updatedItem.id, title: updatedItem.title, type: updatedItem.type, file_url: updatedItem.file_url || updatedItem.fileUrl || '', thumbnail_url: thumbnailUrl || updatedItem.thumbnail_url, created_at: updatedItem.created_at || updatedItem.createdAt || new Date().toISOString() } });
-  }
-
   try {
     await ensureStorageTable();
     const previousResult = thumbnail instanceof File
@@ -95,11 +79,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
         if (previousThumbnailDriveId) {
           await deleteStoredObject(previousThumbnailDriveId);
         }
-        if (previousThumbnailUrl?.startsWith('/api/uploads/')) {
-          const fileName = previousThumbnailUrl.replace(/^\/api\/uploads\//, '');
-          const uploadsDir = getLocalUploadsDir();
-          await fs.unlink(path.join(uploadsDir, fileName)).catch(() => {});
-        }
+        await deleteLocalUpload(previousThumbnailUrl);
       } catch (error) {
         console.warn('Unable to remove the previous storage thumbnail', error);
       }
@@ -126,12 +106,6 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
   const { id } = await context.params;
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
 
-  if (!pool) {
-    const removedItem = deleteInMemoryStorageItem(id);
-    if (!removedItem) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    return NextResponse.json({ success: true });
-  }
-
   try {
     await ensureStorageTable();
     const { rows } = await pool.query(
@@ -155,18 +129,10 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     try {
       await Promise.all([...driveFileIds].map((fileId) => deleteStoredObject(fileId)));
 
-      const uploadsDir = getLocalUploadsDir();
-
-      if (fileUrl.startsWith('/api/uploads/')) {
-        const fileName = fileUrl.replace(/^\/api\/uploads\//, '');
-        const filePath = path.join(uploadsDir, fileName);
-        await fs.unlink(filePath).catch(() => {});
-      }
-
-      if (thumbnailUrl.startsWith('/api/uploads/')) {
-        const fileName = thumbnailUrl.replace(/^\/api\/uploads\//, '');
-        await fs.unlink(path.join(uploadsDir, fileName)).catch(() => {});
-      }
+      await Promise.all([
+        deleteLocalUpload(fileUrl),
+        deleteLocalUpload(thumbnailUrl),
+      ]);
     } catch (err) {
       console.warn('Unable to remove one or more storage files before deleting the database row', err);
     }

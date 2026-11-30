@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "description": "JSON mirror of schema.sql. The local JSON database uses this file to create its tables; each table's rows live in its own .json file next to this one.",
+  "tables": {
+    "artists": {
+      "primaryKey": ["id"],
+      "columns": {
+        "id": { "type": "TEXT", "notNull": true },
+        "name": { "type": "TEXT", "notNull": true },
+        "genre": { "type": "TEXT", "notNull": true },
+        "tracks_count": { "type": "INTEGER", "notNull": true, "default": 0 },
+        "status": { "type": "TEXT", "notNull": true, "default": "Active" },
+        "bio": { "type": "TEXT", "default": "" },
+        "followers": { "type": "INTEGER", "default": 0 },
+        "featured_track": { "type": "TEXT", "default": "" },
+        "monthly_listeners": { "type": "INTEGER", "default": 0 },
+        "banner_url": { "type": "TEXT" },
+        "profile_url": { "type": "TEXT" },
+        "artist_id": { "type": "TEXT" },
+        "email": { "type": "TEXT" },
+        "total_downloads": { "type": "INTEGER", "notNull": true, "default": 0 },
+        "total_plays": { "type": "INTEGER", "notNull": true, "default": 0 },
+        "created_at": { "type": "TEXT", "notNull": true, "default": "NOW()" },
+        "updated_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
+      }
+    },
+    "members": {
+      "primaryKey": ["id"],
+      "autoIncrement": "id",
+      "columns": {
+        "id": { "type": "INTEGER", "notNull": true },
+        "name": { "type": "TEXT", "notNull": true },
+        "email": { "type": "TEXT", "notNull": true, "unique": true },
+        "contact": { "type": "TEXT" },
+        "contact2": { "type": "TEXT" },
+        "profile_pic": { "type": "TEXT" },
+        "age": { "type": "INTEGER" },
+        "date_joined": { "type": "TEXT" },
+        "village": { "type": "TEXT" },
+        "district": { "type": "TEXT" },
+        "guardian_name": { "type": "TEXT" },
+        "guardian_contact": { "type": "TEXT" },
+        "sub_county": { "type": "TEXT" },
+        "suspended_at": { "type": "TEXT" },
+        "suspension_days": { "type": "INTEGER", "notNull": true, "default": 0 },
+        "category": { "type": "TEXT", "notNull": true, "default": "Regular Members" },
+        "status": { "type": "TEXT", "default": "Active" },
+        "created_at": { "type": "TEXT", "default": "NOW()" }
+      }
+    },
+    "artist_follows": {
+      "primaryKey": ["artist_id", "subscriber_id"],
+      "columns": {
+        "artist_id": { "type": "TEXT", "notNull": true },
+        "subscriber_id": { "type": "TEXT", "notNull": true },
+        "created_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
+      }
+    },
+    "artist_media": {
+      "primaryKey": ["id"],
+      "columns": {
+        "id": { "type": "TEXT", "notNull": true },
+        "artist_id": { "type": "TEXT", "notNull": true },
+        "kind": { "type": "TEXT", "notNull": true },
+        "title": { "type": "TEXT", "notNull": true },
+        "album": { "type": "TEXT" },
+        "file_name": { "type": "TEXT", "notNull": true },
+        "mime_type": { "type": "TEXT", "notNull": true },
+        "file_url": { "type": "TEXT", "notNull": true },
+        "drive_file_id": { "type": "TEXT" },
+        "play_count": { "type": "INTEGER", "notNull": true, "default": 0 },
+        "download_count": { "type": "INTEGER", "notNull": true, "default": 0 },
+        "thumbnail_url": { "type": "TEXT" },
+        "thumbnail_drive_file_id": { "type": "TEXT" },
+        "featured_artist_name": { "type": "TEXT" },
+        "featured_artist_id": { "type": "TEXT" },
+        "sort_order": { "type": "INTEGER", "notNull": true, "default": 0 },
+        "pinned": { "type": "BOOLEAN", "notNull": true, "default": false },
+        "created_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
+      }
+    },
+    "storage_items": {
+      "primaryKey": ["id"],
+      "columns": {
+        "id": { "type": "TEXT", "notNull": true },
+        "title": { "type": "TEXT", "notNull": true },
+        "type": { "type": "TEXT", "notNull": true },
+        "file_url": { "type": "TEXT", "notNull": true },
+        "drive_file_id": { "type": "TEXT" },
+        "thumbnail_url": { "type": "TEXT" },
+        "thumbnail_drive_file_id": { "type": "TEXT" },
+        "source": { "type": "TEXT", "notNull": true, "default": "talk-show" },
+        "created_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
+      }
+    },
+    "activity_logs": {
+      "primaryKey": ["id"],
+      "autoIncrement": "id",
+      "columns": {
+        "id": { "type": "INTEGER", "notNull": true },
+        "action": { "type": "TEXT", "notNull": true },
+        "entity_type": { "type": "TEXT", "notNull": true },
+        "entity_id": { "type": "TEXT" },
+        "description": { "type": "TEXT", "notNull": true },
+        "created_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
+      }
+    },
+    "activity_meta": {
+      "primaryKey": ["id"],
+      "columns": {
+        "id": { "type": "INTEGER", "notNull": true },
+        "initialized_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
+      }
+    },
+    "download_regions": {
+      "primaryKey": ["region"],
+      "columns": {
+        "region": { "type": "TEXT", "notNull": true },
+        "download_count": { "type": "INTEGER", "notNull": true, "default": 0 },
+        "updated_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
+      }
+    }
+  }
+}

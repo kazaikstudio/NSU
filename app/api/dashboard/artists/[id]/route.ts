@@ -1,30 +1,16 @@
 import { NextResponse } from 'next/server';
-import { Pool } from 'pg';
 import { artistsSeed } from '@/lib/artists';
 import { deleteStoredObject } from '@/lib/railway-storage';
+import { deleteLocalUpload } from '@/lib/local-storage';
 import { recordActivity } from '@/lib/activity';
-import { getDatabaseConnectionString } from '@/lib/db';
+import pool from '@/lib/db';
 
 export const runtime = 'nodejs';
 
-const connectionString = getDatabaseConnectionString();
-
-let pool: Pool | null = null;
 let artistsTableReady = false;
 let artistsTableSetup: Promise<void> | null = null;
 
-if (connectionString) {
-  pool = new Pool({
-    connectionString,
-    ssl: /railway|rlwy/i.test(connectionString) ? { rejectUnauthorized: false } : false,
-  });
-}
-
 async function ensureArtistsTable() {
-  if (!pool) {
-    return;
-  }
-
   if (artistsTableReady) return;
 
   if (artistsTableSetup) {
@@ -33,7 +19,7 @@ async function ensureArtistsTable() {
   }
 
   artistsTableSetup = (async () => {
-    const client = await pool!.connect();
+    const client = await pool.connect();
 
     try {
       await client.query(`
@@ -92,8 +78,6 @@ async function ensureArtistsTable() {
 }
 
 async function ensureArtistMediaTable() {
-  if (!pool) return;
-
   await pool.query(`
     CREATE TABLE IF NOT EXISTS artist_media (
       id TEXT PRIMARY KEY,
@@ -128,25 +112,6 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-
-  if (!pool) {
-    const fallbackArtist = artistsSeed.find((artist) => artist.id === id);
-    return NextResponse.json({ artist: fallbackArtist ? {
-      id: fallbackArtist.id,
-      name: fallbackArtist.name,
-      genre: fallbackArtist.genre,
-      tracksCount: fallbackArtist.tracksCount,
-      status: fallbackArtist.status,
-      bio: fallbackArtist.bio,
-      followers: fallbackArtist.followers,
-      totalDownloads: 0,
-      totalPlays: 0,
-      featuredTrack: fallbackArtist.featuredTrack,
-      monthlyListeners: fallbackArtist.monthlyListeners,
-      bannerUrl: fallbackArtist.bannerUrl || null,
-      profileUrl: fallbackArtist.profileUrl || null,
-    } : null });
-  }
 
   try {
 
@@ -224,10 +189,6 @@ export async function GET(
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
 
-  if (!pool) {
-    return NextResponse.json({ error: 'Database is not configured' }, { status: 500 });
-  }
-
   try {
     const body = await request.json().catch(() => ({}));
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
@@ -285,16 +246,13 @@ export async function DELETE(
 ) {
   const { id } = await context.params;
 
-  if (!pool) {
-    return NextResponse.json({ error: 'Database is not configured' }, { status: 500 });
-  }
-
   try {
     await ensureArtistsTable();
     await ensureArtistMediaTable();
 
-    const mediaResult = await pool.query<{ driveFileId: string | null; thumbnailDriveFileId: string | null }>(
-      'SELECT drive_file_id AS "driveFileId", thumbnail_drive_file_id AS "thumbnailDriveFileId" FROM artist_media WHERE artist_id::text = $1',
+    const mediaResult = await pool.query<{ fileUrl: string | null; thumbnailUrl: string | null; driveFileId: string | null; thumbnailDriveFileId: string | null }>(
+      `SELECT file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", drive_file_id AS "driveFileId", thumbnail_drive_file_id AS "thumbnailDriveFileId"
+       FROM artist_media WHERE artist_id::text = $1`,
       [id]
     );
 
@@ -312,9 +270,10 @@ export async function DELETE(
 
     await pool.query('DELETE FROM artist_media WHERE artist_id::text = $1', [id]);
 
-    const driveDeletes = await Promise.allSettled(
-      fileIdsToDelete.map((fileId) => deleteStoredObject(fileId))
-    );
+    const driveDeletes = await Promise.allSettled([
+      ...fileIdsToDelete.map((fileId) => deleteStoredObject(fileId)),
+      ...mediaResult.rows.flatMap((media) => [deleteLocalUpload(media.fileUrl), deleteLocalUpload(media.thumbnailUrl)]),
+    ]);
     const failedDriveDeletes = driveDeletes.filter((deleteResult) => deleteResult.status === 'rejected').length;
 
     await recordActivity({

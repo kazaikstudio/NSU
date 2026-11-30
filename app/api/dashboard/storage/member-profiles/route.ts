@@ -1,21 +1,11 @@
 import { NextResponse } from 'next/server';
-import { Pool } from 'pg';
-import path from 'path';
-import { promises as fs } from 'fs';
 import { deleteStoredObject } from '@/lib/railway-storage';
-import { getLocalUploadsDir } from '@/lib/local-storage';
-import { getDatabaseConnectionString } from '@/lib/db';
+import { deleteLocalUpload } from '@/lib/local-storage';
+import pool from '@/lib/db';
 
 export const runtime = 'nodejs';
 
-const connectionString = getDatabaseConnectionString();
-const pool = connectionString ? new Pool({ connectionString }) : null;
-
 export async function DELETE() {
-  if (!pool) {
-    return NextResponse.json({ removed: 0 });
-  }
-
   try {
     const { rows } = await pool.query(
       `SELECT id, file_url AS "fileUrl", drive_file_id AS "driveFileId"
@@ -35,11 +25,8 @@ export async function DELETE() {
       }
     }));
 
-    const uploadsDir = getLocalUploadsDir();
     await Promise.all(rows
-      .map((row) => row.fileUrl as string | undefined)
-      .filter((url): url is string => Boolean(url?.startsWith('/api/uploads/')))
-      .map((url) => fs.unlink(path.join(uploadsDir, url.replace(/^\/api\/uploads\//, ''))).catch(() => {})));
+      .map((row) => deleteLocalUpload(row.fileUrl as string | undefined)));
 
     const result = await pool.query(
       `DELETE FROM storage_items
