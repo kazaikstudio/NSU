@@ -234,6 +234,44 @@ input[type="number"]:focus::-webkit-inner-spin-button {
   }
 }
 
+/* Modern round pin checkbox used on the dashboard artist page */
+.pin-checkbox {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 2px solid #475569;
+  background-color: #0f172a;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 0.7rem;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.12s ease;
+}
+.pin-checkbox:hover {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+}
+.pin-checkbox:checked {
+  background-color: #6366f1;
+  border-color: #6366f1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+}
+.pin-checkbox:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.4);
+}
+.pin-checkbox:active {
+  transform: scale(0.9);
+}
+.pin-checkbox:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* A4 printable member form */
 @page {
   size: A4;

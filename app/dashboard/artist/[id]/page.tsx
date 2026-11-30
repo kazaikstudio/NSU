@@ -1286,7 +1286,7 @@ export default function ArtistDetailPage() {
                             checked={tracks.length > 0 && tracks.every((track) => track.fileUrl && pinnedFileUrls.includes(track.fileUrl))}
                             onChange={toggleSelectAllTracks}
                             aria-label="Pin all tracks to the featured audio carousel"
-                            className="h-4 w-4 rounded border-slate-700 bg-slate-900 accent-indigo-600"
+                            className="pin-checkbox"
                           />
                           <span className="text-[10px] font-medium text-slate-500">Pin</span>
                         </div>
@@ -1324,7 +1324,7 @@ export default function ArtistDetailPage() {
                               checked={Boolean(track.fileUrl && pinnedFileUrls.includes(track.fileUrl))}
                               onChange={() => toggleTrackSelection(track)}
                               aria-label={`Pin ${track.title} to the featured audio carousel`}
-                              className="h-4 w-4 rounded border-slate-700 bg-slate-900 accent-indigo-600"
+                              className="pin-checkbox"
                             />
                           </td>
                           <td className="px-6 py-4">

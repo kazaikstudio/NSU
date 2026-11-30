@@ -44,6 +44,7 @@ export async function loadPinnedTracks(): Promise<void> {
 
   pinnedLoadPromise = (async () => {
     try {
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
       const response = await fetch('/api/pinned-tracks', { cache: 'no-store' });
       if (!response.ok) return;
       const data = (await response.json()) as { fileUrls?: unknown };
@@ -62,14 +63,17 @@ export async function loadPinnedTracks(): Promise<void> {
 }
 
 async function persistPinnedTrackFileUrls(fileUrls: string[]): Promise<void> {
+  if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
   try {
-    await fetch('/api/pinned-tracks', {
+    const response = await fetch('/api/pinned-tracks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fileUrls }),
       cache: 'no-store',
     });
-    await loadPinnedTracks();
+    if (response.ok) {
+      await loadPinnedTracks();
+    }
   } catch {
     // Local state stays authoritative even if persisting fails.
   }

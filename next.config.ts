@@ -6,6 +6,9 @@ const isStaticExport = process.env.STATIC_EXPORT === "1";
 const basePath = process.env.PAGES_BASE_PATH || undefined;
 
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_STATIC_EXPORT: process.env.STATIC_EXPORT || '',
+  },
   reactCompiler: false,
   output: isStaticExport ? "export" : undefined,
   trailingSlash: isStaticExport,

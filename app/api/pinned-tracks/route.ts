@@ -47,12 +47,16 @@ export async function POST(request: Request) {
 
     // One-shot sync: mark exactly the given file_urls as pinned, unpin the rest.
     await ensureDatabaseReady();
-    await pool.query(
-      `UPDATE artist_media
-       SET pinned = (file_url = ANY($1::text[]))
-       WHERE kind = 'track'`,
-      [fileUrls],
-    );
+    if (fileUrls.length === 0) {
+      await pool.query(`UPDATE artist_media SET pinned = false WHERE kind = 'track'`);
+    } else {
+      await pool.query(
+        `UPDATE artist_media
+         SET pinned = (file_url = ANY($1::text[]))
+         WHERE kind = 'track'`,
+        [fileUrls],
+      );
+    }
 
     const { rows } = await pool.query<{ fileUrl: string }>(
       `SELECT file_url AS "fileUrl"
