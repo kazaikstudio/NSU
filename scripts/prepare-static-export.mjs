@@ -14,7 +14,7 @@ import { dirname, join, resolve } from "node:path";
 // and backs everything up so --restore can put the full app back locally.
 const root = process.cwd();
 const backupDir = resolve(root, ".static-export-source");
-const excluded = ["app/api", "app/dashboard", "app/uploads"];
+const excluded = ["app/api", "app/uploads"];
 
 const patches = [
   {
