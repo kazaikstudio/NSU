@@ -69,6 +69,8 @@ export default function ArtistDetailPage() {
     let cancelled = false;
 
     const ensureAuthorized = async () => {
+      // Static exports (GitHub Pages) have no API routes.
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
       try {
         const response = await fetch('/api/dashboard/session', { cache: 'no-store', credentials: 'same-origin' });
 
