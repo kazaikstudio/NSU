@@ -48,7 +48,7 @@ export async function loadStaticDashboardData() {
   ]);
 
   const mediaRows = mediaDb.rows;
-  const artists = artistsDb.rows.map((row: any) => ({
+  const artists: Record<string, unknown>[] = artistsDb.rows.map((row: any) => ({
     id: row.id,
     name: row.name,
     genre: row.genre,
@@ -57,6 +57,30 @@ export async function loadStaticDashboardData() {
     status: row.status || 'Active',
     profileUrl: row.profile_url || null,
   }));
+
+  // Merge any artists saved locally in the static build so edits persist across reloads.
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = window.localStorage.getItem('noll-artists');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          const existingIds = new Set(artists.map((a) => String(a.id ?? '')));
+          for (const item of parsed) {
+            if (item && typeof item.id === 'string' && !existingIds.has(item.id)) {
+              artists.unshift(item as Record<string, unknown>);
+              existingIds.add(item.id);
+            } else if (item && typeof item.id === 'string') {
+              const idx = artists.findIndex((a) => String(a.id ?? '') === String(item.id ?? ''));
+              if (idx >= 0) artists[idx] = { ...artists[idx], ...(item as Record<string, unknown>) };
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore storage failures
+    }
+  }
 
   const members = membersDb.rows.map((row: any) => ({
     id: row.id,

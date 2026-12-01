@@ -180,25 +180,25 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         try {
           const { loadStaticDashboardData } = await import('@/lib/static-dashboard-data');
           const data = await loadStaticDashboardData();
-          setArtists((data.artists || []) as Artist[]);
-          setMembers((data.members || []) as Member[]);
+          setArtists((data.artists || []) as unknown as Artist[]);
+          setMembers((data.members || []) as unknown as Member[]);
           setTotalUploads(Number(data.totalUploads || 0));
-          setHistory((data.history || []) as HistoryItem[]);
-          setStorageItems((data.storageItems || []) as StorageItem[]);
-          setDriveStorage((data.driveStorage || null) as DriveStorage | null);
+          setHistory((data.history || []) as unknown as HistoryItem[]);
+          setStorageItems((data.storageItems || []) as unknown as StorageItem[]);
+          setDriveStorage((data.driveStorage || null) as unknown as DriveStorage | null);
           setDriveStorageError(data.driveStorageError || '');
-          setDriveStorageEntries((data.driveStorageEntries || []) as Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>);
-          setDownloadRegions((data.downloadRegions || []) as DownloadRegion[]);
+          setDriveStorageEntries((data.driveStorageEntries || []) as unknown as Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>);
+          setDownloadRegions((data.downloadRegions || []) as unknown as DownloadRegion[]);
           dashboardDataCache = {
-            artists: (data.artists || []) as Artist[],
-            members: (data.members || []) as Member[],
+            artists: (data.artists || []) as unknown as Artist[],
+            members: (data.members || []) as unknown as Member[],
             totalUploads: Number(data.totalUploads || 0),
-            history: (data.history || []) as HistoryItem[],
-            storageItems: (data.storageItems || []) as StorageItem[],
-            driveStorage: (data.driveStorage || null) as DriveStorage | null,
+            history: (data.history || []) as unknown as HistoryItem[],
+            storageItems: (data.storageItems || []) as unknown as StorageItem[],
+            driveStorage: (data.driveStorage || null) as unknown as DriveStorage | null,
             driveStorageError: data.driveStorageError || '',
-            driveStorageEntries: (data.driveStorageEntries || []) as Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>,
-            downloadRegions: (data.downloadRegions || []) as DownloadRegion[],
+            driveStorageEntries: (data.driveStorageEntries || []) as unknown as Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>,
+            downloadRegions: (data.downloadRegions || []) as unknown as DownloadRegion[],
           };
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Unable to load dashboard data';
@@ -361,6 +361,33 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     }, 180);
 
     try {
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+        const newArtist = {
+          id: `artist-row-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          name: newArtistName,
+          genre: newArtistGenre,
+          tracksCount: 0,
+          totalDownloads: 0,
+          status: 'Active',
+          profileUrl: null,
+        };
+        setArtists((prev) => [newArtist, ...prev]);
+        try {
+          const stored = window.localStorage.getItem('noll-artists');
+          const parsed = stored ? JSON.parse(stored) : [];
+          const list = Array.isArray(parsed) ? parsed : [];
+          window.localStorage.setItem('noll-artists', JSON.stringify([newArtist, ...list.filter((a: { id: string }) => a.id !== newArtist.id)]));
+        } catch {
+          // ignore storage failures
+        }
+        setArtistCreateProgress(100);
+        setNewArtistName('');
+        setNewArtistGenre('');
+        setIsModalOpen(false);
+        setArtistMessage('Artist added locally (static build).');
+        return;
+      }
+
       const response = await fetch('/api/dashboard/artists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -388,6 +415,18 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   }, [newArtistName, newArtistGenre, savingArtist]);
 
   const handleDeleteArtist = useCallback(async (id: string) => {
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+      setArtists((prev) => prev.filter((artist) => artist.id !== id));
+      try {
+        const stored = window.localStorage.getItem('noll-artists');
+        const parsed = stored ? JSON.parse(stored) : [];
+        const list = Array.isArray(parsed) ? parsed : [];
+        window.localStorage.setItem('noll-artists', JSON.stringify(list.filter((a: { id: string }) => a.id !== id)));
+      } catch {
+        // ignore storage failures
+      }
+      return;
+    }
     const response = await fetch(`/api/dashboard/artists/${id}`, { method: 'DELETE' });
     if (response.ok) setArtists((prev) => prev.filter((artist) => artist.id !== id));
   }, []);
