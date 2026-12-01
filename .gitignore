@@ -44,10 +44,7 @@ next-env.d.ts
 __pycache__/
 *.py[cod]
 
-# locally uploaded media (keep the empty folder placeholders)
-/Storage/Pic/*
+# locally uploaded media (committed so static builds can serve them)
 !/Storage/Pic/.gitkeep
-/Storage/Audios/*
 !/Storage/Audios/.gitkeep
-/Storage/videos/*
 !/Storage/videos/.gitkeep
