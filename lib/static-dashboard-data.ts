@@ -206,6 +206,63 @@ export async function loadStaticArtist(id: string) {
   };
 }
 
+export async function loadStaticAudioData(): Promise<{ tracks: any[]; storageItems: any[]; fallback: boolean }> {
+  const [artistsDb, mediaDb, storageDb] = await Promise.all([
+    readDb('artists.json'),
+    readDb('artist_media.json'),
+    readDb('storage_items.json'),
+  ]);
+
+  const artistsById = new Map(artistsDb.rows.map((row: any) => [String(row.id), row]));
+  const tracks = mediaDb.rows
+    .filter((m: any) => m.kind === 'track')
+    .map((m: any) => {
+      const artist = artistsById.get(String(m.artist_id));
+      return {
+        id: m.id,
+        title: m.title,
+        album: m.album || null,
+        fileName: m.file_name,
+        fileUrl: m.file_url,
+        driveFileId: m.drive_file_id || null,
+        downloadCount: Number(m.download_count || 0),
+        playCount: Number(m.play_count || 0),
+        thumbnailUrl: m.thumbnail_url || null,
+        thumbnailDriveFileId: m.thumbnail_drive_file_id || null,
+        featuredArtistName: m.featured_artist_name || null,
+        featuredArtistId: m.featured_artist_id || null,
+        createdAt: m.created_at,
+        artistId: m.artist_id,
+        artistName: artist?.name || 'Noll Studio',
+        artistGenre: artist?.genre || null,
+        artistProfileUrl: artist?.profile_url || null,
+        pinned: Boolean(m.pinned),
+      };
+    })
+    .sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt)));
+
+  const storageItems = storageDb.rows.filter((s: any) => String(s.type || '').toLowerCase() === 'music');
+
+  if (tracks.length === 0 && storageItems.length > 0) {
+    const storageCards = storageItems.slice(0, 5).map((item: any) => ({
+      id: `storage-${item.file_url}`,
+      title: item.title,
+      album: null,
+      fileName: String(item.file_url || '').split('/').pop() || `${item.title}.mp3`,
+      fileUrl: item.file_url,
+      createdAt: new Date().toISOString(),
+      artistId: 'noll-studio',
+      artistName: 'Noll Studio',
+      artistGenre: 'Music',
+      artistProfileUrl: null,
+      thumbnailUrl: item.thumbnail_url || null,
+    }));
+    return { tracks: storageCards, storageItems, fallback: storageCards.length === 0 };
+  }
+
+  return { tracks, storageItems, fallback: tracks.length === 0 && storageItems.length === 0 };
+}
+
 export async function loadStaticArtistMedia(id: string): Promise<{ media: StaticArtistMedia[] }> {
   const mediaDb = await readDb('artist_media.json');
   const rows = mediaDb.rows.filter((m: unknown) => String((m as Record<string, unknown>).artist_id) === String(id));

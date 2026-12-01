@@ -45,8 +45,16 @@ export async function fetchAudioData(): Promise<AudioPageResponse> {
   // only produces 404s and HTML/JSON parse errors in the console.
   if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
     const cached = readCachedAudioData();
-    if (cached) return cached;
-    return { tracks: [], storageItems: [], fallback: true };
+    if (cached && Array.isArray(cached.tracks) && cached.tracks.length > 0) return cached;
+    try {
+      const { loadStaticAudioData } = await import('./static-dashboard-data');
+      const data = await loadStaticAudioData();
+      if (data.tracks.length > 0) writeCachedData(CACHE_KEY, data);
+      return data;
+    } catch {
+      if (cached) return cached;
+      return { tracks: [], storageItems: [], fallback: true };
+    }
   }
 
   if (inFlight) return inFlight;
