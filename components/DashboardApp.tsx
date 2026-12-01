@@ -165,11 +165,22 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   const [editingStorageTitle, setEditingStorageTitle] = useState('');
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadMessage, setUploadMessage] = useState('');
+  const [pictureUploadMessage, setPictureUploadMessage] = useState('');
+  const [videoUploadMessage, setVideoUploadMessage] = useState('');
   const [changingThumbnailId, setChangingThumbnailId] = useState<string | null>(null);
   const [artistMessage, setArtistMessage] = useState('');
   const [memberMessage, setMemberMessage] = useState('');
 
   const [editingMember, setEditingMember] = useState<Member | null>(null);
+
+  const setStorageItemMessage = useCallback((id: string, message: string) => {
+    const item = storageItems.find((storageItem) => storageItem.id === id);
+    if (item && isImageStorageItem(item)) {
+      setPictureUploadMessage(message);
+    } else {
+      setVideoUploadMessage(message);
+    }
+  }, [storageItems]);
 
   useEffect(() => {
     // Skip the network round-trip when data is already cached for this browser
@@ -590,34 +601,35 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setUploadFile(null);
-      setUploadMessage('Please choose an image file.');
+      setPictureUploadMessage('Please choose an image file.');
       return;
     }
 
     setUploadFile(file);
-    setUploadMessage('');
+    setPictureUploadMessage('');
     setUploadTitle((current) => current.trim() || file.name.replace(/\.[^/.]+$/, ''));
-  }, []);
+  }, [setPictureUploadMessage, setUploadFile, setUploadTitle]);
 
   const submitUpload = useCallback(async (
     fileToUpload: File | null,
     titleToUse = uploadTitle,
     typeToUse = uploadType,
     homepageCategory?: HomepageMediaCategory,
+    setStatusMessage: (message: string) => void = setUploadMessage,
   ) => {
     if (!titleToUse.trim() || !fileToUpload) {
-      setUploadMessage('Please provide a title and select a file.');
+      setStatusMessage('Please provide a title and select a file.');
       return;
     }
 
     if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
-      setUploadMessage('Uploads are unavailable on the read-only GitHub Pages site.');
+      setStatusMessage('Uploads are unavailable on the read-only GitHub Pages site.');
       return;
     }
 
     setUploading(true);
     setUploadProgress(0);
-    setUploadMessage(isVideoUpload(fileToUpload) ? 'Generating video thumbnail…' : 'Uploading file…');
+    setStatusMessage(isVideoUpload(fileToUpload) ? 'Generating video thumbnail…' : 'Uploading file…');
 
     try {
       const formData = new FormData();
@@ -671,14 +683,14 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       setUploadTitle('');
       setUploadFile(null);
       setUploadProgress(100);
-      setUploadMessage(formatUploadStatusMessage(response.data.uploadError || null));
+      setStatusMessage(formatUploadStatusMessage(response.data.uploadError || null));
     } catch (error) {
       setUploadProgress(0);
-      setUploadMessage(error instanceof Error ? error.message : 'Unable to save upload.');
+      setStatusMessage(error instanceof Error ? error.message : 'Unable to save upload.');
     } finally {
       setUploading(false);
     }
-  }, [generateVideoThumbnail, uploadTitle, uploadType]);
+  }, [generateVideoThumbnail, setUploadFile, setUploadTitle, uploadTitle, uploadType]);
 
   const handleUpload = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -717,8 +729,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       return;
     }
 
-    await submitUpload(uploadFile);
-  }, [submitUpload, uploadFile, editingStorageItemId, editingStorageTitle, storageItems]);
+    await submitUpload(uploadFile, uploadTitle, uploadType, undefined, setUploadMessage);
+  }, [submitUpload, uploadFile, editingStorageItemId, editingStorageTitle, storageItems, uploadTitle, uploadType, setUploadFile, setUploadTitle]);
 
   const handleDeleteStorageItem = useCallback(async (id: string) => {
     try {
@@ -734,21 +746,21 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         setEditingStorageItemId(null);
         setEditingStorageTitle('');
       }
-      setUploadMessage('Upload removed.');
+      setStorageItemMessage(id, 'Upload removed.');
     } catch (error) {
-      setUploadMessage(error instanceof Error ? error.message : 'Unable to delete upload.');
+      setStorageItemMessage(id, error instanceof Error ? error.message : 'Unable to delete upload.');
     }
-  }, [editingStorageItemId]);
+  }, [editingStorageItemId, setStorageItemMessage]);
 
   const handleThumbnailChange = useCallback(async (item: StorageItem, file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setUploadMessage('Thumbnail must be an image.');
+      setVideoUploadMessage('Thumbnail must be an image.');
       return;
     }
 
     setChangingThumbnailId(item.id);
-    setUploadMessage('Uploading thumbnail...');
+    setVideoUploadMessage('Uploading thumbnail...');
     try {
       const formData = new FormData();
       formData.append('thumbnail', file);
@@ -763,9 +775,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         ? { ...current, thumbnail_url: data.item?.thumbnail_url || null }
         : current));
       invalidateClientCachedData('home:uploads');
-      setUploadMessage('Thumbnail updated successfully.');
+      setVideoUploadMessage('Thumbnail updated successfully.');
     } catch (error) {
-      setUploadMessage(error instanceof Error ? error.message : 'Unable to update thumbnail.');
+      setVideoUploadMessage(error instanceof Error ? error.message : 'Unable to update thumbnail.');
     } finally {
       setChangingThumbnailId(null);
     }
@@ -774,7 +786,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   const handleUpdateStorageItem = useCallback(async (id: string) => {
     try {
       if (!editingStorageTitle.trim()) {
-        setUploadMessage('Title cannot be empty');
+        setStorageItemMessage(id, 'Title cannot be empty');
         return;
       }
 
@@ -794,11 +806,11 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       invalidateClientCachedData('home:uploads');
       setEditingStorageItemId(null);
       setEditingStorageTitle('');
-      setUploadMessage('Upload updated successfully.');
+      setStorageItemMessage(id, 'Upload updated successfully.');
     } catch (error) {
-      setUploadMessage(error instanceof Error ? error.message : 'Unable to update upload.');
+      setStorageItemMessage(id, error instanceof Error ? error.message : 'Unable to update upload.');
     }
-  }, [editingStorageTitle]);
+  }, [editingStorageTitle, setStorageItemMessage]);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -1215,6 +1227,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       uploadFile,
                       uploadTitle.trim() || uploadFile?.name.replace(/\.[^/.]+$/, '') || '',
                       'image',
+                      undefined,
+                      setPictureUploadMessage,
                     );
                   }}
                 >
@@ -1289,9 +1303,15 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${uploadProgress}%` }} />
                   </div>
                 )}
-                {uploadMessage && (
-                  <p className={`mt-3 text-sm ${uploadMessage.includes('Unable') || uploadMessage.includes('Error') ? 'text-rose-400' : 'text-emerald-500'}`} role="status">
-                    {uploadMessage}
+                {pictureUploadMessage && (
+                  <p className={`mt-3 text-sm ${
+                    pictureUploadMessage.includes('Unable') || pictureUploadMessage.includes('Error')
+                      ? 'text-rose-400'
+                      : pictureUploadMessage.includes('locally because')
+                        ? 'text-amber-400'
+                        : 'text-emerald-500'
+                  }`} role="status">
+                    {pictureUploadMessage}
                   </p>
                 )}
               </section>
@@ -1388,25 +1408,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
 
           {activePage === 'videos' && (
             <div className="space-y-6">
-              {/* Page Header */}
-              <div className={`rounded-2xl border p-6 backdrop-blur-xl transition-all duration-300 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85 shadow-xl shadow-black/30' : 'border-slate-200/80 bg-white/85 shadow-lg shadow-slate-200/50'}`}>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">Video Library</h2>
-                    <p className={`mt-1 text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                      Manage music videos and video media catalog.
-                    </p>
-                  </div>
-                  <div className="hidden sm:flex items-center gap-2 rounded-xl bg-indigo-500/10 px-3 py-1.5 border border-indigo-500/20">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
-                    </span>
-                    <span className="text-xs font-semibold text-indigo-400">{videoLibraryItems.length} Active Streams</span>
-                  </div>
-                </div>
-              </div>
-
               {/* Upload Section */}
               <div className={`rounded-2xl border p-6 backdrop-blur-xl transition-all duration-300 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85 shadow-xl shadow-black/30' : 'border-slate-200/80 bg-white/85 shadow-lg shadow-slate-200/50'}`}>
                 <h3 className="text-base font-bold tracking-tight">Homepage media uploads</h3>
@@ -1426,6 +1427,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                         uploadTitle.trim() || uploadFile.name.replace(/\.[^/.]+$/, ""),
                         mediaType,
                         selectedVideoCategory,
+                        setVideoUploadMessage,
                       );
                     }
                   }}
@@ -1573,13 +1575,15 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                   )}
 
                   {/* Upload Status Message */}
-                  {uploadMessage && (
+                  {videoUploadMessage && (
                     <div className={`mt-3 rounded-xl border p-3 text-sm flex items-center gap-2 ${
-                      uploadMessage.includes('Unable') || uploadMessage.includes('Error')
+                      videoUploadMessage.includes('Unable') || videoUploadMessage.includes('Error')
                         ? 'border-rose-500/30 bg-rose-500/10 text-rose-400'
-                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                        : videoUploadMessage.includes('locally because')
+                          ? 'border-amber-500/30 bg-amber-500/10 text-amber-400'
+                          : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                     }`}>
-                      <span>{uploadMessage}</span>
+                      <span>{videoUploadMessage}</span>
                     </div>
                   )}
                 </form>

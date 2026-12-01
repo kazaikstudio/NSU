@@ -59,6 +59,18 @@
       "homepage_category": null,
       "source": "talk-show",
       "created_at": "2026-12-01T19:57:21.340Z"
+    },
+    {
+      "id": "storage-1796156967298-9sw05b",
+      "title": "Phone call",
+      "type": "video",
+      "file_url": "/api/uploads/videos/1796156967148-7f09b283-Phone-call.mp4",
+      "drive_file_id": null,
+      "thumbnail_url": "/api/uploads/videos/1796156967277-6dc60d3a-video-thumbnail-1796156967233-AQNEUTg0S8byVumdA2EnENAXjck1BRgD8HU0NtUTYVR9AQAFdq.jpg",
+      "thumbnail_drive_file_id": null,
+      "homepage_category": "hot-comedies",
+      "source": "talk-show",
+      "created_at": "2026-12-01T20:29:27.480Z"
     }
   ]
 }

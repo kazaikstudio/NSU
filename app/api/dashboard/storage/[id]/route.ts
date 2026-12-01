@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { saveFileLocally, deleteLocalUpload } from '@/lib/local-storage';
 import { deleteStoredObject } from '@/lib/railway-storage';
+import { isVideoStorageItem } from '@/lib/storage-items';
 import pool from '@/lib/db';
 
 export const runtime = 'nodejs';
@@ -48,14 +49,25 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if (thumbnail instanceof File) {
     if (!thumbnail.type.startsWith('image/')) return NextResponse.json({ error: 'Thumbnail must be an image' }, { status: 400 });
     try {
+      await ensureStorageTable();
+      const { rows } = await pool.query(
+        `SELECT type, file_url AS "fileUrl" FROM storage_items WHERE id = $1`,
+        [id]
+      );
+      if (rows.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
       const localFile = await saveFileLocally({
         name: `thumbnail-${Date.now()}-${thumbnail.name}`,
         mimeType: thumbnail.type,
         bytes: await thumbnail.arrayBuffer(),
+        folder: isVideoStorageItem({ type: rows[0].type, file_url: rows[0].fileUrl }) ? 'videos' : undefined,
       });
       thumbnailUrl = localFile.publicUrl;
-    } catch {
-      return NextResponse.json({ error: 'Unable to save thumbnail locally' }, { status: 500 });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : 'Unable to save thumbnail locally' },
+        { status: 500 },
+      );
     }
   }
 

@@ -219,6 +219,11 @@ export async function POST(request: Request) {
   let thumbnailUrl: string | null = null;
   let thumbnailDriveFileId: string | null = null;
   let uploadError: string | null = null;
+  const isVideoUpload = type.toLowerCase() === 'video' ||
+    Boolean(uploadedFile && (
+      uploadedFile.type.toLowerCase().startsWith('video/') ||
+      /\.(mp4|webm|mov|avi|mkv)$/i.test(uploadedFile.name)
+    ));
 
   if (uploadedFile) {
     const originalBytes = await uploadedFile.arrayBuffer();
@@ -229,9 +234,6 @@ export async function POST(request: Request) {
     let mimeType = uploadedFile.type || 'application/octet-stream';
     let bytesToStore: ArrayBuffer = originalBytes;
     const normalizedType = type.toLowerCase();
-    const isVideoUpload = normalizedType === 'video' ||
-      uploadedFile.type.toLowerCase().startsWith('video/') ||
-      /\.(mp4|webm|mov|avi|mkv)$/i.test(uploadedFile.name);
     const useLocalStorage = normalizedType === 'image' ||
       isVideoUpload ||
       uploadedFile.type.toLowerCase().startsWith('image/');
@@ -250,6 +252,7 @@ export async function POST(request: Request) {
         name: storageName,
         mimeType,
         bytes: bytesToStore,
+        folder: isVideoUpload ? 'videos' : undefined,
       });
       publicUrl = localFile.publicUrl;
     } else {
@@ -269,6 +272,7 @@ export async function POST(request: Request) {
           name: storageName,
           mimeType,
           bytes: bytesToStore,
+          folder: isVideoUpload ? 'videos' : undefined,
         });
         publicUrl = localFile.publicUrl;
       }
@@ -285,11 +289,14 @@ export async function POST(request: Request) {
         mimeType: uploadedThumbnail.type,
         bytes: await uploadedThumbnail.arrayBuffer(),
       };
-      if (type.toLowerCase() === 'image' || type.toLowerCase() === 'video' ||
+      if (type.toLowerCase() === 'image' || isVideoUpload ||
         uploadedFile?.type.toLowerCase().startsWith('image/') ||
         uploadedFile?.type.toLowerCase().startsWith('video/') ||
         (uploadedFile && /\.(mp4|webm|mov|avi|mkv)$/i.test(uploadedFile.name))) {
-        const localFile = await saveFileLocally(thumbnailUpload);
+        const localFile = await saveFileLocally({
+          ...thumbnailUpload,
+          folder: isVideoUpload ? 'videos' : undefined,
+        });
         thumbnailUrl = localFile.publicUrl;
       } else {
         const storageFile = await uploadToBucket(thumbnailUpload);

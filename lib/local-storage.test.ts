@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { getLocalUploadUsage } from './local-storage';
+import { getLocalUploadUsage, saveFileLocally } from './local-storage';
 
 test('getLocalUploadUsage totals files across upload folders without double-counting', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'nsu-local-storage-'));
@@ -21,6 +21,29 @@ test('getLocalUploadUsage totals files across upload folders without double-coun
 
     assert.deepEqual(usage, { files: 2, used: 42 });
   } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('saveFileLocally honors an explicit media folder', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'nsu-local-storage-'));
+  const previousUploadDir = process.env.LOCAL_UPLOAD_DIR;
+
+  try {
+    process.env.LOCAL_UPLOAD_DIR = root;
+    const savedFile = await saveFileLocally({
+      name: 'video-thumbnail.jpg',
+      mimeType: 'image/jpeg',
+      bytes: new Uint8Array([1, 2, 3]).buffer,
+      folder: 'videos',
+    });
+
+    assert.equal(savedFile.folder, 'videos');
+    assert.match(savedFile.publicUrl, /^\/api\/uploads\/videos\//);
+    assert.equal((await fs.stat(path.join(root, 'videos', path.basename(savedFile.publicUrl)))).isFile(), true);
+  } finally {
+    if (previousUploadDir === undefined) delete process.env.LOCAL_UPLOAD_DIR;
+    else process.env.LOCAL_UPLOAD_DIR = previousUploadDir;
     await fs.rm(root, { recursive: true, force: true });
   }
 });

@@ -6,6 +6,7 @@ export type LocalUpload = {
   name: string;
   mimeType: string;
   bytes: ArrayBuffer;
+  folder?: LocalUploadFolder;
 };
 
 export type LocalUploadFolder = 'Pic' | 'Audios' | 'videos';
@@ -143,7 +144,7 @@ export async function deleteLocalUpload(url: string | null | undefined) {
 }
 
 export async function saveFileLocally(upload: LocalUpload) {
-  const folder = resolveLocalUploadFolder(upload.mimeType, upload.name);
+  const folder = upload.folder || resolveLocalUploadFolder(upload.mimeType, upload.name);
   const uploadDir = path.join(getLocalUploadsDir(), folder);
   await fs.mkdir(uploadDir, { recursive: true });
 

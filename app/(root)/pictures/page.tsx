@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
-import { Download, Heart, Image as ImageIcon, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Download, Heart, Image as ImageIcon, Search, X } from 'lucide-react'
 import DockBar from '../../../components/DockBar'
 import { startDirectUrlDownload } from '@/lib/direct-url-download'
 import { buildDirectDownloadFilename } from '@/lib/download'
@@ -98,6 +98,7 @@ function ImageGalleryGrid() {
   const [filterLikedOnly, setFilterLikedOnly] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null)
+  const touchStartX = useRef<number | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -242,6 +243,15 @@ function ImageGalleryGrid() {
   const normalizedSearch = searchTerm.trim().toLowerCase()
   const searchedImages = images.filter((image) => image.title.toLowerCase().includes(normalizedSearch))
   const visibleImages = filterLikedOnly ? searchedImages.filter((image) => likedIds.has(image.id)) : searchedImages
+  const selectedImageIndex = selectedImage
+    ? visibleImages.findIndex((image) => image.id === selectedImage.id)
+    : -1
+
+  const navigateImage = (direction: -1 | 1) => {
+    if (selectedImageIndex < 0 || visibleImages.length < 2) return
+    const nextIndex = (selectedImageIndex + direction + visibleImages.length) % visibleImages.length
+    setSelectedImage(visibleImages[nextIndex])
+  }
 
   return (
     <main className="min-h-screen pb-28 pt-5 text-primary">
@@ -391,7 +401,20 @@ function ImageGalleryGrid() {
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <div className="relative h-[70vh] max-h-[calc(100vh-7rem)] w-full bg-black">
+            <div
+              className="relative h-[70vh] max-h-[calc(100vh-7rem)] w-full touch-pan-y bg-black"
+              onTouchStart={(event) => {
+                touchStartX.current = event.touches[0]?.clientX ?? null
+              }}
+              onTouchEnd={(event) => {
+                if (touchStartX.current === null) return
+                const deltaX = event.changedTouches[0]?.clientX - touchStartX.current
+                touchStartX.current = null
+                if (deltaX !== undefined && Math.abs(deltaX) > 50) {
+                  navigateImage(deltaX < 0 ? 1 : -1)
+                }
+              }}
+            >
               <Image
                 src={selectedImage.url}
                 alt={selectedImage.title}
@@ -400,6 +423,26 @@ function ImageGalleryGrid() {
                 sizes="100vw"
                 className="object-contain"
               />
+              {visibleImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => navigateImage(-1)}
+                    aria-label="Previous picture"
+                    className="absolute left-4 top-1/2 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white backdrop-blur transition hover:bg-black/80 sm:flex"
+                  >
+                    <ArrowLeft size={22} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateImage(1)}
+                    aria-label="Next picture"
+                    className="absolute right-4 top-1/2 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white backdrop-blur transition hover:bg-black/80 sm:flex"
+                  >
+                    <ArrowRight size={22} aria-hidden="true" />
+                  </button>
+                </>
+              )}
             </div>
           </section>
         </div>

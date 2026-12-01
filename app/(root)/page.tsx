@@ -313,7 +313,7 @@ const Home = () => {
                 onClick={() => handleCategoryChange("comedies")}
                 className={`w-full justify-center px-4 py-2 text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-2 rounded-lg cursor-pointer ${
                   selectedCategory === "comedies"
-                    ? "bg-rose-600 text-white shadow-md shadow-rose-950/40"
+                    ? "bg-[#F54927] text-white shadow-md shadow-rose-950/40"
                     : "text-secondry hover:text-primary hover:bg-white/5"
                 }`}
               >
