@@ -179,7 +179,7 @@ export default function AudioPageClient() {
 
     const loadMusicCount = async () => {
       try {
-        let data = readCachedAudioData();
+        let data = process.env.NEXT_PUBLIC_STATIC_EXPORT === '1' ? null : readCachedAudioData();
         if (!data) data = await fetchAudioData();
         if (!cancelled) {
           const count = (data.tracks as unknown[] || []).length;

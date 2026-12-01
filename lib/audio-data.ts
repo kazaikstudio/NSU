@@ -41,15 +41,17 @@ export function readCachedAudioData(): AudioPageResponse | null {
 }
 
 export async function fetchAudioData(): Promise<AudioPageResponse> {
-  // Static exports have no API routes, so never hit the network there — doing so
-  // only produces 404s and HTML/JSON parse errors in the console.
+  // Static exports have no API routes; read the committed JSON snapshot instead.
   if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
     const cached = readCachedAudioData();
-    if (cached && Array.isArray(cached.tracks) && cached.tracks.length > 0) return cached;
     try {
       const { loadStaticAudioData } = await import('./static-dashboard-data');
       const data = await loadStaticAudioData();
-      if (data.tracks.length > 0) writeCachedData(CACHE_KEY, data);
+      if (!data.fallback) {
+        writeCachedData(CACHE_KEY, data);
+        return data;
+      }
+      if (cached) return cached;
       return data;
     } catch {
       if (cached) return cached;
