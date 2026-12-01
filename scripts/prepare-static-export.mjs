@@ -15,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 const root = process.cwd();
 const backupDir = resolve(root, ".static-export-source");
 const excluded = ["app/api", "app/uploads"];
+const staticDbDir = "public/db";
 
 const patches = [
   {
@@ -73,6 +74,8 @@ if (process.argv.includes("--restore")) {
     if (existsSync(from)) moveToBackup(from, join(root, relativePath));
   }
 
+  rmSync(join(root, staticDbDir), { recursive: true, force: true });
+
   for (const { file } of patches) {
     const from = backupFilePath(file);
     if (existsSync(from)) cpSync(from, join(root, file));
@@ -102,6 +105,14 @@ if (process.argv.includes("--restore")) {
   for (const relativePath of excluded) {
     const from = join(root, relativePath);
     if (existsSync(from)) moveToBackup(from, backupDirPath(relativePath));
+  }
+
+  const dbSource = join(root, "db");
+  const dbTarget = join(root, staticDbDir);
+  if (existsSync(dbSource)) {
+    rmSync(dbTarget, { recursive: true, force: true });
+    cpSync(dbSource, dbTarget, { recursive: true });
+    console.log(`Copied database files to ${staticDbDir}`);
   }
 
   console.log(`Prepared static export by excluding: ${excluded.join(", ")}`);

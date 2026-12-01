@@ -8,6 +8,7 @@ const basePath = process.env.PAGES_BASE_PATH || undefined;
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_STATIC_EXPORT: process.env.STATIC_EXPORT || '',
+    NEXT_PUBLIC_BASE_PATH: process.env.PAGES_BASE_PATH || '',
   },
   reactCompiler: false,
   output: isStaticExport ? "export" : undefined,

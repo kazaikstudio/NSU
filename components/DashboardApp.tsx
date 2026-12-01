@@ -174,10 +174,37 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     if (dashboardDataCache) return;
 
     const loadDashboardData = async () => {
-      // Static exports (GitHub Pages) have no API routes, so never hit the network
-      // there — doing so only produces 404s and HTML/JSON parse errors.
+      // Static exports (GitHub Pages) have no API routes, so load the committed
+      // database snapshot instead of hitting the network.
       if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
-        setArtistMessage('Dashboard data is unavailable in the static GitHub Pages build.');
+        try {
+          const { loadStaticDashboardData } = await import('@/lib/static-dashboard-data');
+          const data = await loadStaticDashboardData();
+          setArtists(data.artists as any);
+          setMembers(data.members as any);
+          setTotalUploads(Number(data.totalUploads || 0));
+          setHistory(data.history as any);
+          setStorageItems(data.storageItems as any);
+          setDriveStorage(data.driveStorage as any);
+          setDriveStorageError(data.driveStorageError || '');
+          setDriveStorageEntries(data.driveStorageEntries as any);
+          setDownloadRegions(data.downloadRegions as any);
+          dashboardDataCache = {
+            artists: data.artists as any,
+            members: data.members as any,
+            totalUploads: Number(data.totalUploads || 0),
+            history: data.history as any,
+            storageItems: data.storageItems as any,
+            driveStorage: data.driveStorage as any,
+            driveStorageError: data.driveStorageError || '',
+            driveStorageEntries: data.driveStorageEntries as any,
+            downloadRegions: data.downloadRegions as any,
+          };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Unable to load dashboard data';
+          setArtistMessage(message);
+          setMemberMessage(message);
+        }
         return;
       }
 

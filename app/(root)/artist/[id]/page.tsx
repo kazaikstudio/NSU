@@ -88,6 +88,16 @@ export default function PublicArtistDetailPage() {
 
     const loadArtist = async () => {
       try {
+        if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+          const { loadStaticArtist } = await import('@/lib/static-dashboard-data');
+          const artistData = await loadStaticArtist(params.id || '');
+          if (!artistData.artist) throw new Error('Artist not found');
+          if (!cancelled) {
+            setArtist(artistData.artist as any);
+            setLoading(false);
+          }
+          return;
+        }
         const artistData = await getClientCachedData(`artist:${params.id}`, async () => {
           for (let attempt = 0; attempt < 3; attempt += 1) {
             const response = await fetch(`/api/dashboard/artists/${params.id}`);
@@ -116,11 +126,17 @@ export default function PublicArtistDetailPage() {
 
     const loadMedia = async () => {
       try {
-        const mediaData = await getClientCachedData(`artist-media:${params.id}`, async () => {
-          const response = await fetch(`/api/dashboard/artists/${params.id}/media`);
-          if (!response.ok) return { media: [] };
-          return response.json();
-        });
+        let mediaData: any;
+        if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+          const { loadStaticArtistMedia } = await import('@/lib/static-dashboard-data');
+          mediaData = await loadStaticArtistMedia(params.id || '');
+        } else {
+          mediaData = await getClientCachedData(`artist-media:${params.id}`, async () => {
+            const response = await fetch(`/api/dashboard/artists/${params.id}/media`);
+            if (!response.ok) return { media: [] };
+            return response.json();
+          });
+        }
         if (!cancelled) {
           const loadedTracks = (mediaData.media || []).filter((media: Track & { kind?: string }) => media.kind === 'track');
           latestTrackId.current = loadedTracks[0]?.id || null;

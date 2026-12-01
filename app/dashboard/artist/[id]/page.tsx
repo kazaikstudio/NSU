@@ -188,15 +188,51 @@ export default function ArtistDetailPage() {
 
       // Static exports (GitHub Pages) have no API routes.
       if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
-        const fallbackArtist = getArtistById(params.id);
-        if (fallbackArtist) {
-          setArtist(fallbackArtist as Artist);
-          setArtistNameDraft(fallbackArtist.name);
-          setArtistGenreDraft(fallbackArtist.genre);
-          setBannerUrl((fallbackArtist?.bannerUrl as string | null) || null);
-          setProfileUrl((fallbackArtist?.profileUrl as string | null) || null);
-        } else {
-          setArtist(null);
+        try {
+          const { loadStaticArtist, loadStaticArtistMedia } = await import('@/lib/static-dashboard-data');
+          const artistData = await loadStaticArtist(params.id || '');
+          if (artistData.artist) {
+            const a = artistData.artist as any;
+            setArtist(a as Artist);
+            setArtistNameDraft(a.name);
+            setArtistGenreDraft(a.genre);
+            setBannerUrl(a.bannerUrl || null);
+            setProfileUrl(a.profileUrl || null);
+            try {
+              const mediaData = await loadStaticArtistMedia(params.id || '');
+              const media = mediaData.media || [];
+              setTracks(media.filter((item: any) => item.kind === 'track').map((item: any) => ({
+                id: item.id,
+                title: item.title,
+                album: item.album || 'Single',
+                featuredArtistName: item.featuredArtistName || null,
+                featuredArtistId: item.featuredArtistId || null,
+                ownerArtistId: null,
+                ownerArtistName: null,
+                isShared: Boolean(item.featuredArtistId),
+                fileName: item.fileName,
+                fileUrl: item.fileUrl,
+                thumbnailUrl: item.thumbnailUrl,
+                downloadCount: Number(item.downloadCount || 0),
+                uploadedAt: new Date(item.uploadedAt || item.createdAt || new Date().toISOString()).toISOString().split('T')[0],
+              })));
+            } catch {
+              // ignore
+            }
+          } else {
+            setArtist(null);
+          }
+        } catch {
+          const fallbackArtist = getArtistById(params.id);
+          if (fallbackArtist) {
+            setArtist(fallbackArtist as Artist);
+            setArtistNameDraft(fallbackArtist.name);
+            setArtistGenreDraft(fallbackArtist.genre);
+            setBannerUrl((fallbackArtist?.bannerUrl as string | null) || null);
+            setProfileUrl((fallbackArtist?.profileUrl as string | null) || null);
+          } else {
+            setArtist(null);
+          }
         }
         setLoadingArtist(false);
         return;
