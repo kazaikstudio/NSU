@@ -510,6 +510,11 @@ function ArtistDetailPageContent() {
 
   const handleUploadTrack = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+      setProcessMessage('Track uploads are not available in the static build.');
+      setTimeout(() => setProcessMessage(''), 3000);
+      return;
+    }
     if (!selectedFile || !trackTitle) return;
 
     setIsUploading(true);
@@ -777,6 +782,11 @@ function ArtistDetailPageContent() {
 
   // Save All Changes to Server
   const handleSaveChanges = async () => {
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+      setProcessMessage('Image uploads are not available in the static build.');
+      setTimeout(() => setProcessMessage(''), 3000);
+      return;
+    }
     setIsSaving(true);
     setSaveProgress(0);
     setProcessMessage('Preparing image changes...');
