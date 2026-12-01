@@ -1,0 +1,2 @@
+/Storage/Audios/* filter=lfs diff=lfs merge=lfs -text
+/Storage/videos/* filter=lfs diff=lfs merge=lfs -text
