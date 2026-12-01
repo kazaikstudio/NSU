@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
 const EMPTY_PINNED_TRACKS: string[] = [];
+const PINNED_TRACKS_STORAGE_KEY = 'noll-pinned-tracks';
 
 let pinnedFileUrls: string[] = EMPTY_PINNED_TRACKS;
 let pinnedTracksLoaded = false;
@@ -44,7 +45,27 @@ export async function loadPinnedTracks(): Promise<void> {
 
   pinnedLoadPromise = (async () => {
     try {
-      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+        // Persist pins in localStorage so they survive navigation/reloads on
+        // static (GitHub Pages) builds where the pinned-tracks API is unavailable.
+        if (typeof window !== 'undefined') {
+          try {
+            const stored = window.localStorage.getItem(PINNED_TRACKS_STORAGE_KEY);
+            if (stored) {
+              const parsed = JSON.parse(stored);
+              if (Array.isArray(parsed)) {
+                pinnedTracksLoaded = true;
+                applyPinnedTrackFileUrls(parsed as string[]);
+                return;
+              }
+            }
+          } catch {
+            // ignore parse errors
+          }
+        }
+        pinnedTracksLoaded = true;
+        return;
+      }
       const response = await fetch('/api/pinned-tracks', { cache: 'no-store' });
       if (!response.ok) return;
       const data = (await response.json()) as { fileUrls?: unknown };
@@ -63,7 +84,17 @@ export async function loadPinnedTracks(): Promise<void> {
 }
 
 async function persistPinnedTrackFileUrls(fileUrls: string[]): Promise<void> {
-  if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
+  if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(PINNED_TRACKS_STORAGE_KEY, JSON.stringify(fileUrls));
+      } catch {
+        // ignore storage errors
+      }
+    }
+    pinnedTracksLoaded = true;
+    return;
+  }
   try {
     const response = await fetch('/api/pinned-tracks', {
       method: 'POST',

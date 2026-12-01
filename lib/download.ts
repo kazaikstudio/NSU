@@ -26,7 +26,12 @@ export function normalizeSameOriginUrl(url: string) {
   try {
     const parsed = new URL(url, window.location.origin);
     if (parsed.origin === window.location.origin) {
-      return `${parsed.pathname}${parsed.search}${parsed.hash}` || '/';
+      const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, '');
+      let pathname = parsed.pathname || '/';
+      if (basePath && pathname.startsWith('/') && !pathname.startsWith(basePath + '/') && pathname !== basePath) {
+        pathname = `${basePath}${pathname}`;
+      }
+      return `${pathname}${parsed.search}${parsed.hash}` || '/';
     }
   } catch {
     // ignore malformed URLs and keep the original value

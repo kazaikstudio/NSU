@@ -1,3 +1,15 @@
 {
-  "rows": []
+  "rows": [
+    {
+      "id": "storage-1796132109947-u5qzru",
+      "title": "Video by Comeon Milo",
+      "type": "music",
+      "file_url": "/api/uploads/videos/1796132109200-55c262f4-Video-by-Comeon-Milo",
+      "drive_file_id": null,
+      "thumbnail_url": null,
+      "thumbnail_drive_file_id": null,
+      "source": "talk-show",
+      "created_at": "2026-12-01T13:35:09.952Z"
+    }
+  ]
 }

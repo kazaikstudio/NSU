@@ -75,7 +75,7 @@ export function getStoredThumbnailUrl(
   }
 
   const fileId = extractStoredFileId(fileUrl);
-  if (!fileId) return new URL('/noll.jpg', getSiteBaseUrl()).toString();
+  if (!fileId) return normalizeSameOriginUrl(new URL('/noll.jpg', getSiteBaseUrl()).toString());
 
   const fallbackUrl = isBucketObjectKey(fileId)
     ? `/api/dashboard/media/${encodeURIComponent(fileId)}`
@@ -88,12 +88,20 @@ export function getStoredMediaUrl(fileUrl: string | null | undefined, options?: 
   if (!fileUrl) return null;
 
   const fileId = extractStoredFileId(fileUrl);
-  if (!fileId) return fileUrl;
+  if (!fileId) {
+    const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, '');
+    if (basePath && typeof fileUrl === 'string' && fileUrl.startsWith('/') && !fileUrl.startsWith(basePath + '/')) {
+      return `${basePath}${fileUrl}`;
+    }
+    return fileUrl;
+  }
 
   const mediaPath = `/api/dashboard/media/${encodeURIComponent(fileId)}`;
+  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, '');
+  const prefixedMediaPath = basePath && !mediaPath.startsWith(basePath + '/') ? `${basePath}${mediaPath}` : mediaPath;
 
   if (!options?.download) {
-    return mediaPath;
+    return prefixedMediaPath;
   }
 
   const params = new URLSearchParams({ download: '1' });
@@ -101,5 +109,5 @@ export function getStoredMediaUrl(fileUrl: string | null | undefined, options?: 
   if (options.title) params.set('title', options.title);
   if (options.artist) params.set('artist', options.artist);
 
-  return `${mediaPath}?${params.toString()}`;
+  return `${prefixedMediaPath}?${params.toString()}`;
 }

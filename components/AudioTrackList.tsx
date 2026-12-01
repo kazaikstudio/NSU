@@ -41,7 +41,12 @@ function normalizeImageUrl(url?: string | null) {
 
 function getPlayableAudioUrl(url: string) {
   const match = url.match(/[?&]id=([^&]+)/);
-  return match?.[1] ? `/api/dashboard/media/${match[1]}` : url;
+  const resolved = match?.[1] ? `/api/dashboard/media/${match[1]}` : url;
+  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, '');
+  if (basePath && resolved.startsWith('/') && !resolved.startsWith(basePath + '/')) {
+    return `${basePath}${resolved}`;
+  }
+  return resolved;
 }
 
 async function fetchAudioTracks(): Promise<{ tracks: AudioTrack[]; fallback: boolean }> {

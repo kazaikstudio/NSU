@@ -2,59 +2,147 @@
   "rows": [
     {
       "id": 1,
-      "action": "created",
-      "entity_type": "artist",
-      "entity_id": "artist-row-1796123797089-0zeafo",
-      "description": "Created artist Ozobic",
-      "created_at": "2026-12-01T11:16:37.102Z"
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796132178536-fd0wka",
+      "description": "Uploaded track file Caroline - Ozobic.mp4 for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-01T13:36:18.583Z"
     },
     {
       "id": 2,
-      "action": "replaced",
-      "entity_type": "artist_media",
-      "entity_id": "media-1796123930364-8bwrko",
-      "description": "Replaced banner file OZOBIC (1).jpeg for artist artist-row-1796123797089-0zeafo",
-      "created_at": "2026-12-01T11:18:50.400Z"
+      "action": "deleted",
+      "entity_type": "track",
+      "entity_id": "media-1796132178536-fd0wka",
+      "description": "Deleted media media-1796132178536-fd0wka for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-01T13:36:28.332Z"
     },
     {
       "id": 3,
       "action": "uploaded",
       "entity_type": "track",
-      "entity_id": "media-1796123962788-uvdl7j",
-      "description": "Uploaded track file Atiak Noll Music By Ozobic Messo Feat. Tasha.mp3 for artist artist-row-1796123797089-0zeafo",
-      "created_at": "2026-12-01T11:19:22.822Z"
+      "entity_id": "media-1796134611664-2n3zce",
+      "description": "Uploaded track file Caroline - Ozobic.mp3 for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-01T14:16:51.714Z"
     },
     {
       "id": 4,
-      "action": "replaced",
-      "entity_type": "artist_media",
-      "entity_id": "media-1796124126912-ofzbys",
-      "description": "Replaced profile file ozobic.jpeg for artist artist-row-1796123797089-0zeafo",
-      "created_at": "2026-12-01T11:22:06.951Z"
+      "action": "created",
+      "entity_type": "artist",
+      "entity_id": "artist-row-1796142161873-wpr7uz",
+      "description": "Created artist Boy Labz",
+      "created_at": "2026-12-01T16:22:41.890Z"
     },
     {
       "id": 5,
-      "action": "uploaded",
-      "entity_type": "track",
-      "entity_id": "media-1796126278967-nohxd1",
-      "description": "Uploaded track file Bed Boo -Suzzy Boy.mp3 for artist artist-row-1796059133400-lq4fbm",
-      "created_at": "2026-12-01T11:57:58.977Z"
+      "action": "created",
+      "entity_type": "artist",
+      "entity_id": "artist-row-1796142195040-ksa0bx",
+      "description": "Created artist King Stonz De Rap mess",
+      "created_at": "2026-12-01T16:23:15.071Z"
     },
     {
       "id": 6,
-      "action": "uploaded",
-      "entity_type": "track",
-      "entity_id": "media-1796126286305-dpx9gj",
-      "description": "Uploaded track file Ki aguu na _ Suzzy Boy.mp3 for artist artist-row-1796059133400-lq4fbm",
-      "created_at": "2026-12-01T11:58:06.318Z"
+      "action": "created",
+      "entity_type": "artist",
+      "entity_id": "artist-row-1796142232735-yx0nlf",
+      "description": "Created artist Yammy Nix",
+      "created_at": "2026-12-01T16:23:52.780Z"
     },
     {
       "id": 7,
-      "action": "uploaded",
-      "entity_type": "track",
-      "entity_id": "media-1796126311119-odaj96",
-      "description": "Uploaded track file Wene -Davincy ft Suzzy.mp3 for artist artist-row-1796059133400-lq4fbm",
-      "created_at": "2026-12-01T11:58:31.141Z"
+      "action": "created",
+      "entity_type": "artist",
+      "entity_id": "artist-row-1796142329423-ih5mfp",
+      "description": "Created artist N.P 24",
+      "created_at": "2026-12-01T16:25:29.448Z"
+    },
+    {
+      "id": 8,
+      "action": "created",
+      "entity_type": "artist",
+      "entity_id": "artist-row-1796142376592-yvvx87",
+      "description": "Created artist Cal V Da King",
+      "created_at": "2026-12-01T16:26:16.620Z"
+    },
+    {
+      "id": 9,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142420154-q2cjyy",
+      "description": "Replaced banner file BOY LABZ.jpeg for artist artist-row-1796142161873-wpr7uz",
+      "created_at": "2026-12-01T16:27:00.208Z"
+    },
+    {
+      "id": 10,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142431280-rz1rc5",
+      "description": "Replaced profile file client3.jpg for artist artist-row-1796142161873-wpr7uz",
+      "created_at": "2026-12-01T16:27:11.314Z"
+    },
+    {
+      "id": 11,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142456997-gd558w",
+      "description": "Replaced banner file KING-STONZ.jpeg for artist artist-row-1796142195040-ksa0bx",
+      "created_at": "2026-12-01T16:27:37.033Z"
+    },
+    {
+      "id": 12,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142486500-5f70m7",
+      "description": "Replaced banner file YAMMY NIX .jpeg for artist artist-row-1796142232735-yx0nlf",
+      "created_at": "2026-12-01T16:28:06.536Z"
+    },
+    {
+      "id": 13,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142513100-69mnq6",
+      "description": "Replaced banner file WIZZY BLAQ.jpeg for artist artist-row-1796142254148-1stwsh",
+      "created_at": "2026-12-01T16:28:33.139Z"
+    },
+    {
+      "id": 14,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142645656-jnptkl",
+      "description": "Replaced banner file N.P 24.jpeg for artist artist-row-1796142329423-ih5mfp",
+      "created_at": "2026-12-01T16:30:45.696Z"
+    },
+    {
+      "id": 15,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142654017-6c2lzx",
+      "description": "Replaced profile file 82f117.jpg for artist artist-row-1796142329423-ih5mfp",
+      "created_at": "2026-12-01T16:30:54.055Z"
+    },
+    {
+      "id": 16,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142670322-h9catx",
+      "description": "Replaced banner file CAL V DA KING.jpeg for artist artist-row-1796142376592-yvvx87",
+      "created_at": "2026-12-01T16:31:10.358Z"
+    },
+    {
+      "id": 17,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142676849-j3qnon",
+      "description": "Replaced profile file CV1.jpg for artist artist-row-1796142376592-yvvx87",
+      "created_at": "2026-12-01T16:31:16.883Z"
+    },
+    {
+      "id": 18,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796142699987-btik57",
+      "description": "Replaced profile file wizzy blaq (Edited).jpeg for artist artist-row-1796142254148-1stwsh",
+      "created_at": "2026-12-01T16:31:40.128Z"
     }
   ]
 }

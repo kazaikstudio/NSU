@@ -57,7 +57,12 @@ function getPlayableAudioUrl(url: string | null | undefined) {
   if (!url) return null;
 
   const match = url.match(/[?&]id=([^&]+)/);
-  return match?.[1] ? `/api/dashboard/media/${match[1]}` : url;
+  const resolved = match?.[1] ? `/api/dashboard/media/${match[1]}` : url;
+  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, '');
+  if (basePath && typeof resolved === 'string' && resolved.startsWith('/') && !resolved.startsWith(basePath + '/')) {
+    return `${basePath}${resolved}`;
+  }
+  return resolved;
 }
 
 function ArtistDetailPageContent() {

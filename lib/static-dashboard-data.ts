@@ -6,6 +6,17 @@
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
+function withBasePath(url: unknown): any {
+  if (typeof url !== 'string' || !url.trim()) return url ?? null;
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed) || /^data:/i.test(trimmed)) return trimmed;
+  if (!trimmed.startsWith('/')) return trimmed;
+  const prefix = basePath.replace(/\/$/, '');
+  if (!prefix) return trimmed;
+  if (trimmed === prefix || trimmed.startsWith(prefix + '/')) return trimmed;
+  return `${prefix}${trimmed}`;
+}
+
 export interface StaticArtistMedia {
   id: string;
   kind?: string;
@@ -55,7 +66,7 @@ export async function loadStaticDashboardData() {
     tracksCount: mediaRows.filter((m: any) => m.artist_id === row.id && m.kind === 'track').length,
     totalDownloads: Number(row.total_downloads || 0),
     status: row.status || 'Active',
-    profileUrl: row.profile_url || null,
+    profileUrl: withBasePath(row.profile_url || null),
   }));
 
   // Merge any artists saved locally in the static build so edits persist across reloads.
@@ -117,8 +128,8 @@ export async function loadStaticDashboardData() {
     id: row.id,
     title: row.title,
     type: row.type,
-    file_url: row.file_url,
-    thumbnail_url: row.thumbnail_url,
+    file_url: withBasePath(row.file_url),
+    thumbnail_url: withBasePath(row.thumbnail_url),
     source: row.source,
     created_at: row.created_at,
   }));
@@ -154,8 +165,8 @@ function normalizeStoredArtist(stored: any) {
     total_plays: Number(stored.totalPlays ?? stored.total_plays ?? 0),
     featured_track: stored.featuredTrack ?? stored.featured_track ?? '',
     monthly_listeners: Number(stored.monthlyListeners ?? stored.monthly_listeners ?? 0),
-    banner_url: stored.bannerUrl ?? stored.banner_url ?? null,
-    profile_url: stored.profileUrl ?? stored.profile_url ?? null,
+    banner_url: withBasePath(stored.bannerUrl ?? stored.banner_url ?? null),
+    profile_url: withBasePath(stored.profileUrl ?? stored.profile_url ?? null),
     tracks_count: Number(stored.tracksCount ?? stored.tracks_count ?? 0),
   };
 }
@@ -200,8 +211,8 @@ export async function loadStaticArtist(id: string) {
       totalPlays: Number(row.total_plays || 0),
       featuredTrack: row.featured_track || '',
       monthlyListeners: Number(row.monthly_listeners || 0),
-      bannerUrl: row.banner_url || null,
-      profileUrl: row.profile_url || null,
+      bannerUrl: withBasePath(row.banner_url || null),
+      profileUrl: withBasePath(row.profile_url || null),
     },
   };
 }
@@ -223,11 +234,11 @@ export async function loadStaticAudioData(): Promise<{ tracks: any[]; storageIte
         title: m.title,
         album: m.album || null,
         fileName: m.file_name,
-        fileUrl: m.file_url,
+        fileUrl: withBasePath(m.file_url),
         driveFileId: m.drive_file_id || null,
         downloadCount: Number(m.download_count || 0),
         playCount: Number(m.play_count || 0),
-        thumbnailUrl: m.thumbnail_url || null,
+        thumbnailUrl: withBasePath(m.thumbnail_url || null),
         thumbnailDriveFileId: m.thumbnail_drive_file_id || null,
         featuredArtistName: m.featured_artist_name || null,
         featuredArtistId: m.featured_artist_id || null,
@@ -235,7 +246,7 @@ export async function loadStaticAudioData(): Promise<{ tracks: any[]; storageIte
         artistId: m.artist_id,
         artistName: artist?.name || 'Noll Studio',
         artistGenre: artist?.genre || null,
-        artistProfileUrl: artist?.profile_url || null,
+        artistProfileUrl: withBasePath(artist?.profile_url || null),
         pinned: Boolean(m.pinned),
       };
     })
@@ -249,7 +260,7 @@ export async function loadStaticAudioData(): Promise<{ tracks: any[]; storageIte
       title: item.title,
       album: null,
       fileName: String(item.file_url || '').split('/').pop() || `${item.title}.mp3`,
-      fileUrl: item.file_url,
+      fileUrl: withBasePath(item.file_url),
       createdAt: new Date().toISOString(),
       artistId: 'noll-studio',
       artistName: 'Noll Studio',
@@ -274,8 +285,8 @@ export async function loadStaticArtistMedia(id: string): Promise<{ media: Static
     title: String(r.title ?? ''),
     album: (r.album as string | null) ?? null,
     fileName: (r.file_name as string | null) ?? null,
-    fileUrl: (r.file_url as string | null) ?? null,
-    thumbnailUrl: (r.thumbnail_url as string | null) ?? null,
+    fileUrl: withBasePath((r.file_url as string | null) ?? null),
+    thumbnailUrl: withBasePath((r.thumbnail_url as string | null) ?? null),
     featuredArtistName: (r.featured_artist_name as string | null) ?? null,
     featuredArtistId: (r.featured_artist_id as string | null) ?? null,
     downloadCount: Number(r.download_count || 0),
