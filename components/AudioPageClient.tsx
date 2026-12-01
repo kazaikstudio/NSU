@@ -112,8 +112,26 @@ export default function AudioPageClient() {
     let cancelled = false;
 
     const loadArtists = async () => {
-      // Static exports have no API routes; skip the fetch instead of 404ing.
-      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
+      // Static exports have no API routes; load the committed snapshot instead.
+      if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+        try {
+          const { loadStaticDashboardData } = await import('@/lib/static-dashboard-data');
+          const data = await loadStaticDashboardData();
+          const mapped: TrendingArtist[] = (data.artists as unknown as DashboardArtist[] || []).map((artist) => ({
+            id: artist.id,
+            name: artist.name,
+            avatarUrl: artist.profileUrl || '',
+            downloads: Number(artist.totalDownloads || 0),
+          }));
+          writeCachedData('audio-page:trending-artists', mapped);
+          writeCachedData('audio-page:artist-count', mapped.length);
+          setArtistCount(mapped.length);
+          setTopArtists(rankTopArtists(mapped));
+        } catch {
+          // keep the last known artists when the snapshot cannot be loaded
+        }
+        return;
+      }
       try {
         const res = await fetch('/api/dashboard/artists', { cache: 'no-store' });
         if (!res.ok) throw new Error('Failed to load dashboard artists');

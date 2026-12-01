@@ -29,6 +29,23 @@ export default function ArtistList({ searchTerm }: { searchTerm: string }) {
 
     const loadArtists = async () => {
       if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+        try {
+          const { loadStaticDashboardData } = await import('@/lib/static-dashboard-data');
+          const data = await loadStaticDashboardData();
+          const artists = Array.isArray(data.artists) ? data.artists : [];
+          const mapped = artists.map((artist: any) => ({
+            id: String(artist.id ?? ''),
+            name: String(artist.name ?? ''),
+            genre: String(artist.genre ?? ''),
+            tracksCount: Number(artist.tracksCount ?? 0),
+            status: String(artist.status ?? 'Active'),
+            profileUrl: (artist.profileUrl ?? null) as string | null,
+          })).filter((artist) => Boolean(artist.id));
+          writeCachedData(CACHE_KEY, mapped);
+          setArtists(mapped);
+        } catch {
+          // keep any cached artists when the static snapshot cannot be loaded
+        }
         setLoading(false);
         return;
       }

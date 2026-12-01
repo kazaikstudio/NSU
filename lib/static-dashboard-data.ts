@@ -141,11 +141,52 @@ export async function loadStaticDashboardData() {
   };
 }
 
+function normalizeStoredArtist(stored: any) {
+  if (!stored || typeof stored !== 'object') return null;
+  return {
+    id: stored.id,
+    name: stored.name,
+    genre: stored.genre,
+    status: stored.status || 'Active',
+    bio: stored.bio || '',
+    followers: Number(stored.followers || 0),
+    total_downloads: Number(stored.totalDownloads ?? stored.total_downloads ?? 0),
+    total_plays: Number(stored.totalPlays ?? stored.total_plays ?? 0),
+    featured_track: stored.featuredTrack ?? stored.featured_track ?? '',
+    monthly_listeners: Number(stored.monthlyListeners ?? stored.monthly_listeners ?? 0),
+    banner_url: stored.bannerUrl ?? stored.banner_url ?? null,
+    profile_url: stored.profileUrl ?? stored.profile_url ?? null,
+    tracks_count: Number(stored.tracksCount ?? stored.tracks_count ?? 0),
+  };
+}
+
 export async function loadStaticArtist(id: string) {
   const [artistsDb, mediaDb] = await Promise.all([readDb('artists.json'), readDb('artist_media.json')]);
-  const row = artistsDb.rows.find((r: any) => String(r.id) === String(id));
+  let row: any = artistsDb.rows.find((r: any) => String(r.id) === String(id));
+
+  // Merge any artist saved locally in the static build (created or edited
+  // through the dashboard) so the profile can open and reflect the latest data.
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = window.localStorage.getItem('noll-artists');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          const storedEntry = parsed.find((item: any) => String(item?.id) === String(id));
+          const normalized = normalizeStoredArtist(storedEntry);
+          if (normalized) {
+            row = row ? { ...row, ...normalized } : normalized;
+          }
+        }
+      }
+    } catch {
+      // ignore storage failures
+    }
+  }
+
   if (!row) return { artist: null };
-  const tracksCount = mediaDb.rows.filter((m: any) => m.artist_id === row.id && m.kind === 'track').length;
+  const tracksCountFromMedia = mediaDb.rows.filter((m: any) => m.artist_id === row.id && m.kind === 'track').length;
+  const tracksCount = tracksCountFromMedia || Number(row.tracks_count || 0);
   return {
     artist: {
       id: row.id,
