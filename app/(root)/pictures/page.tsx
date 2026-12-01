@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
-import { ArrowLeft, ArrowRight, Download, Heart, Image as ImageIcon, Search, X } from 'lucide-react'
+import { Download, Heart, Image as ImageIcon, Search } from 'lucide-react'
 import DockBar from '../../../components/DockBar'
 import { startDirectUrlDownload } from '@/lib/direct-url-download'
 import { buildDirectDownloadFilename } from '@/lib/download'
@@ -98,7 +98,8 @@ function ImageGalleryGrid() {
   const [filterLikedOnly, setFilterLikedOnly] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null)
-  const touchStartX = useRef<number | null>(null)
+  const touchStartY = useRef<number | null>(null)
+  const ignoreNextTap = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -139,17 +140,6 @@ function ImageGalleryGrid() {
       cancelled = true
     }
   }, [])
-
-  useEffect(() => {
-    if (!selectedImage) return
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedImage(null)
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedImage])
 
   const toggleLike = (id: string) => {
     const next = new Set(readStoredLikes())
@@ -247,11 +237,26 @@ function ImageGalleryGrid() {
     ? visibleImages.findIndex((image) => image.id === selectedImage.id)
     : -1
 
-  const navigateImage = (direction: -1 | 1) => {
+  const navigateImage = useCallback((direction: -1 | 1) => {
     if (selectedImageIndex < 0 || visibleImages.length < 2) return
     const nextIndex = (selectedImageIndex + direction + visibleImages.length) % visibleImages.length
     setSelectedImage(visibleImages[nextIndex])
-  }
+  }, [selectedImageIndex, visibleImages])
+
+  useEffect(() => {
+    if (!selectedImage) return
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedImage(null)
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault()
+        navigateImage(event.key === 'ArrowUp' ? 1 : -1)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selectedImage, navigateImage])
 
   return (
     <main className="min-h-screen pb-28 pt-5 text-primary">
@@ -375,43 +380,36 @@ function ImageGalleryGrid() {
 
       {selectedImage && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3 backdrop-blur-sm sm:p-6"
-          onClick={() => setSelectedImage(null)}
+          className="fixed inset-0 z-[100] bg-black"
+          onClick={() => {
+            if (ignoreNextTap.current) {
+              ignoreNextTap.current = false
+              return
+            }
+            setSelectedImage(null)
+          }}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-label={selectedImage.title}
-            className="relative w-full max-w-6xl overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
+            className="relative h-full w-full"
           >
-            <div className="flex items-center justify-between gap-4 px-4 py-3 text-white">
-              <div className="min-w-0">
-                <h2 className="truncate text-sm font-semibold sm:text-base">{selectedImage.title}</h2>
-                {selectedImage.createdAt && (
-                  <p className="mt-1 text-xs text-white/60">{new Date(selectedImage.createdAt).toLocaleDateString()}</p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedImage(null)}
-                aria-label="Close full-size picture"
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
             <div
-              className="relative h-[70vh] max-h-[calc(100vh-7rem)] w-full touch-pan-y bg-black"
+              className="relative h-full w-full touch-none bg-black"
               onTouchStart={(event) => {
-                touchStartX.current = event.touches[0]?.clientX ?? null
+                touchStartY.current = event.touches[0]?.clientY ?? null
               }}
               onTouchEnd={(event) => {
-                if (touchStartX.current === null) return
-                const deltaX = event.changedTouches[0]?.clientX - touchStartX.current
-                touchStartX.current = null
-                if (deltaX !== undefined && Math.abs(deltaX) > 50) {
-                  navigateImage(deltaX < 0 ? 1 : -1)
+                if (touchStartY.current === null) return
+                const deltaY = (event.changedTouches[0]?.clientY ?? touchStartY.current) - touchStartY.current
+                touchStartY.current = null
+                if (Math.abs(deltaY) > 50) {
+                  ignoreNextTap.current = true
+                  window.setTimeout(() => {
+                    ignoreNextTap.current = false
+                  }, 500)
+                  navigateImage(deltaY < 0 ? 1 : -1)
                 }
               }}
             >
@@ -423,26 +421,6 @@ function ImageGalleryGrid() {
                 sizes="100vw"
                 className="object-contain"
               />
-              {visibleImages.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => navigateImage(-1)}
-                    aria-label="Previous picture"
-                    className="absolute left-4 top-1/2 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white backdrop-blur transition hover:bg-black/80 sm:flex"
-                  >
-                    <ArrowLeft size={22} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigateImage(1)}
-                    aria-label="Next picture"
-                    className="absolute right-4 top-1/2 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white backdrop-blur transition hover:bg-black/80 sm:flex"
-                  >
-                    <ArrowRight size={22} aria-hidden="true" />
-                  </button>
-                </>
-              )}
             </div>
           </section>
         </div>

@@ -6,6 +6,7 @@ import { Maximize, Minimize, Pause, Play, RotateCcw, Volume2, VolumeX } from "lu
 
 type ModernVideoPlayerProps = {
   src: string;
+  poster?: string;
   loading?: boolean;
   immersive?: boolean;
   onEndedAction?: () => void;
@@ -32,7 +33,7 @@ function formatTime(timeInSeconds: number) {
   return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
 }
 
-export default function ModernVideoPlayer({ src, loading = false, immersive = false, onEndedAction, onSurfaceAction, onPlayStateChange, onRatioAction }: ModernVideoPlayerProps) {
+export default function ModernVideoPlayer({ src, poster, loading = false, immersive = false, onEndedAction, onSurfaceAction, onPlayStateChange, onRatioAction }: ModernVideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hideTimerRef = useRef<number | null>(null);
@@ -610,6 +611,7 @@ export default function ModernVideoPlayer({ src, loading = false, immersive = fa
         <video
           ref={videoRef}
           src={src}
+          poster={poster}
           style={videoStyle}
           playsInline
           crossOrigin="anonymous"

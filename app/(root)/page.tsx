@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import DockBar from "../../components/DockBar";
 import HotComediesRowList from "../../components/HotComediesRowList";
+import ModernVideoPlayer from "@/components/ModernVideoPlayer";
 import { getClientCachedData, hasClientCachedData } from "@/lib/client-cache";
 import { getStoredThumbnailUrl } from "@/lib/media-url";
 import {
@@ -20,6 +20,7 @@ type HomeMediaItem = {
   description?: string;
   thumbnail: string;
   date: string;
+  createdAt: number;
   url: string;
   views?: number;
   type?: "uploaded-video" | "talk-show";
@@ -49,21 +50,16 @@ const FALLBACK_THUMBNAIL =
 
 const Home = () => {
   const [uploads, setUploads] = useState<HomeMediaItem[]>([]);
+  const [selectedVideo, setSelectedVideo] = useState<HomeMediaItem | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<"videos" | "comedies">("videos");
   const [uploadsLoading, setUploadsLoading] = useState(() => !hasClientCachedData("home:uploads"));
   const [uploadsError, setUploadsError] = useState("");
 
-  const router = useRouter();
   const gridSectionRef = useRef<HTMLDivElement>(null);
   const marqueeRef = useRef<HTMLDivElement>(null);
 
   const openPlayer = (video: HomeMediaItem) => {
-    if (video.source === "uploaded-video" && video.fileUrl) {
-      window.open(video.fileUrl, "_blank", "noopener,noreferrer");
-      return;
-    }
-
-    router.push(`/Comedy/${encodeURIComponent(video.id)}`);
+    if (video.fileUrl) setSelectedVideo(video);
   };
 
   const handleCategoryChange = (category: "videos" | "comedies") => {
@@ -101,6 +97,7 @@ const Home = () => {
             title: item.title || "Upload",
             thumbnail: getTalkShowThumbnailUrl(item.file_url, item.thumbnail_url) || FALLBACK_THUMBNAIL,
             date: item.created_at ? new Date(item.created_at).toLocaleDateString("en-GB") : "",
+            createdAt: item.created_at ? new Date(item.created_at).getTime() : 0,
             url: item.file_url || "",
             fileUrl: item.file_url || "",
             type: source,
@@ -129,7 +126,8 @@ const Home = () => {
   const comedies = uploads.filter((item) =>
     item.source !== "uploaded-video" && !isImageStorageItem({ type: item.type, file_url: item.fileUrl }),
   );
-  const featuredItems = videos;
+  const latestVideoItems = [...videos, ...comedies].sort((a, b) => b.createdAt - a.createdAt);
+  const featuredItems = latestVideoItems;
   const marqueeItems = featuredItems.slice(0, 5);
   const activeItems = selectedCategory === "videos" ? videos : comedies;
   const activeLoading = uploadsLoading;
@@ -244,8 +242,7 @@ const Home = () => {
           </div>
 
           <div className="flex gap-2.5 overflow-x-auto pb-3 pt-1 snap-x snap-mandatory scrollbar-thin scrollbar-thumb-rose-600/30 px-1">
-            {[...featuredItems]
-              .sort((a, b) => (b.views || 0) - (a.views || 0))
+            {[...latestVideoItems]
               .slice(0, 6)
               .map((video, index) => (
                 <div
@@ -347,32 +344,44 @@ const Home = () => {
                     thumbnail: video.thumbnail,
                     fileUrl: video.fileUrl,
                   }))}
-                  onOpenAction={(item) => router.push(`/Comedy/${encodeURIComponent(item.id)}`)}
+                  onOpenAction={(item) => {
+                    const video = uploads.find((upload) => upload.id === item.id);
+                    if (video) openPlayer(video);
+                  }}
                 />
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {videos.map((video) => (
-                    <article key={video.id} className="overflow-hidden rounded-xl border border-white/10 bg-white/10 shadow-sm">
-                      <video
-                        className="aspect-video w-full bg-black object-contain"
-                        controls
-                        playsInline
-                        preload="metadata"
-                        poster={video.thumbnail}
-                        aria-label={video.title}
-                      >
-                        <source
-                          src={video.fileUrl}
-                          type={video.fileUrl?.toLowerCase().endsWith(".webm") ? "video/webm" : "video/mp4"}
+                    <button
+                      type="button"
+                      key={video.id}
+                      onClick={() => openPlayer(video)}
+                      className="group overflow-hidden rounded-xl border border-white/10 bg-white/10 text-left shadow-sm"
+                      aria-label={`Play ${video.title}`}
+                    >
+                      <div className="relative h-24 w-full overflow-hidden bg-black sm:h-32 lg:h-36">
+                        <Image
+                          src={video.thumbnail}
+                          alt=""
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width:1280px) 50vw, 33vw"
+                          className="object-cover transition-transform duration-300 group-hover:scale-105"
                         />
-                      </video>
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/20 text-white">
+                          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 backdrop-blur">
+                            <svg className="h-5 w-5 translate-x-0.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M8 5v14l11-7z" />
+                            </svg>
+                          </span>
+                        </span>
+                      </div>
                       <div className="p-3">
                         <h4 className="truncate text-sm font-semibold text-primary" title={video.title}>
                           {video.title}
                         </h4>
                         <p className="mt-1 text-xs text-secondry">{video.date || "Noll Studio"}</p>
                       </div>
-                    </article>
+                    </button>
                   ))}
                 </div>
               )}
@@ -380,6 +389,34 @@ const Home = () => {
           </div>
         </div>
       </div>
+
+      {selectedVideo && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3 backdrop-blur-sm sm:p-6"
+          onClick={() => setSelectedVideo(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedVideo.title}
+            className="w-full max-w-5xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-4 text-white">
+              <h2 className="truncate text-sm font-semibold sm:text-base">{selectedVideo.title}</h2>
+              <button
+                type="button"
+                onClick={() => setSelectedVideo(null)}
+                aria-label="Close video player"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+            <ModernVideoPlayer src={selectedVideo.fileUrl || ""} poster={selectedVideo.thumbnail} />
+          </section>
+        </div>
+      )}
 
     </main>
   );

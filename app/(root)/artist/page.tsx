@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, Bell, BellOff, Radio, Share2, Sparkles } from 'lucide-react';
+import { ArrowLeft, Radio, Share2, Sparkles } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, Suspense } from 'react';
 import AudioRow from '@/components/AudioRow';
@@ -21,7 +21,6 @@ interface Artist {
   followers: number;
   monthlyListeners: number;
   totalDownloads: number;
-  totalPlays?: number;
   bannerUrl?: string | null;
   profileUrl?: string | null;
 }
@@ -77,11 +76,9 @@ function PublicArtistDetailPageContent() {
   const [loading, setLoading] = useState(() => !hasClientCachedData(`artist:${params.id}`));
   const [error, setError] = useState('');
   const [isFollowing, setIsFollowing] = useState(false);
-  const [followLoading, setFollowLoading] = useState(false);
   const [shareStatus, setShareStatus] = useState('');
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
   const [activeTrackDownloads, setActiveTrackDownloads] = useState(0);
-  const [activeTrackPlays, setActiveTrackPlays] = useState(0);
   const latestTrackId = useRef<string | null>(null);
 
   useEffect(() => {
@@ -200,33 +197,6 @@ function PublicArtistDetailPageContent() {
     return () => window.clearInterval(intervalId);
   }, [artist, isFollowing]);
 
-  const toggleFollow = async () => {
-    if (!artist || followLoading) return;
-    setFollowLoading(true);
-
-    try {
-      const nextFollowing = !isFollowing;
-      const response = await fetch(`/api/artists/${artist.id}/follow`, {
-        method: nextFollowing ? 'POST' : 'DELETE',
-        headers: { 'x-subscriber-id': getSubscriberId() },
-      });
-      if (!response.ok) throw new Error('Unable to update follow status');
-      const result = await response.json();
-      setIsFollowing(result.following === true);
-      setArtist((currentArtist) => currentArtist
-        ? { ...currentArtist, followers: Number(result.followerCount || 0) }
-        : currentArtist);
-
-      if (nextFollowing && 'Notification' in window && Notification.permission === 'default') {
-        await Notification.requestPermission();
-      }
-    } catch (followError) {
-      setError(followError instanceof Error ? followError.message : 'Unable to update follow status');
-    } finally {
-      setFollowLoading(false);
-    }
-  };
-
   const shareArtistPage = async () => {
     if (!artist) return;
 
@@ -257,7 +227,6 @@ function PublicArtistDetailPageContent() {
     const currentTrack = tracks.find((track) => track.id === trackId);
     setActiveTrackId(trackId);
     setActiveTrackDownloads(Number(currentTrack?.downloadCount || 0));
-    setActiveTrackPlays(Number(currentTrack?.playCount || 0));
 
     try {
       const response = await fetch(`/api/dashboard/media/${encodeURIComponent(driveFileId)}/play`, { method: 'GET', cache: 'no-store' });
@@ -265,7 +234,6 @@ function PublicArtistDetailPageContent() {
       const result = await response.json();
       const updatedPlayCount = Number(result.trackPlays || 0);
       const updatedDownloadCount = Number(result.trackDownloads || 0);
-      setActiveTrackPlays(updatedPlayCount);
       setActiveTrackDownloads(updatedDownloadCount);
       // Keep the shared registry in sync so rows/cards elsewhere reflect the
       // artist page's fresh server numbers too.
@@ -285,7 +253,6 @@ function PublicArtistDetailPageContent() {
       setArtist((currentArtist) => currentArtist
         ? {
             ...currentArtist,
-            totalPlays: Number(result.artistTotalPlays || currentArtist.totalPlays || 0),
             totalDownloads: Number(result.artistTotalDownloads || currentArtist.totalDownloads || 0),
           }
         : currentArtist);
@@ -414,16 +381,6 @@ function PublicArtistDetailPageContent() {
 
           {/* Action Buttons (Right aligned at the top) */}
           <div className="flex items-center gap-1.5 xs:gap-2 justify-end pt-17 xs:pt-8 sm:pt-0">
-            <button
-              type="button"
-              onClick={() => void toggleFollow()}
-              disabled={followLoading}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary text-cardcl px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-bold shadow-md transition hover:opacity-90 active:scale-95 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
-            >
-              {isFollowing ? <BellOff size={14} className="sm:w-4 sm:h-4" /> : <Bell size={14} className="sm:w-4 sm:h-4" />}
-              <span>{followLoading ? '...' : isFollowing ? 'Following' : '+ Follow'}</span>
-            </button>
-
             <div className="inline-flex items-center gap-1 rounded-xl border border-card1/10 bg-cardcl/80 px-2.5 py-2 sm:px-3 sm:py-2.5 text-[11px] sm:text-xs font-semibold text-secondry shadow-sm backdrop-blur-md">
               <Sparkles size={13} className="text-amber-400 shrink-0 sm:w-3.5 sm:h-3.5" />
               <span className="capitalize">{artist.status || 'Verified'}</span>
@@ -461,7 +418,7 @@ function PublicArtistDetailPageContent() {
         </div>
 
         {/* Stats Row */}
-        <div className="mt-5 mx-auto grid w-full max-w-3xl grid-cols-2 gap-2 border-t border-card1/10 pt-4 text-center sm:mx-0 sm:mt-8 sm:grid-cols-4 sm:gap-3 sm:pt-6 sm:text-left">
+        <div className="mt-5 mx-auto grid w-full max-w-3xl grid-cols-3 gap-2 border-t border-card1/10 pt-4 text-center sm:mx-0 sm:mt-8 sm:grid-cols-3 sm:gap-3 sm:pt-6 sm:text-left">
           <div className="min-w-0 rounded-xl border border-card1/10 bg-cardcl/45 px-2.5 py-3 shadow-sm backdrop-blur-sm sm:px-4 sm:py-3.5">
             <span className="block truncate text-lg font-black leading-none text-primary xs:text-xl sm:text-2xl">
               {artist.tracksCount || tracks.length}
@@ -474,13 +431,6 @@ function PublicArtistDetailPageContent() {
             </span>
             <span className="mt-1.5 block truncate text-[10px] font-medium text-secondry sm:text-xs">Following</span>
           </div>
-          <div className="min-w-0 rounded-xl border border-amber-400/20 bg-amber-400/8 px-2.5 py-3 shadow-sm shadow-amber-400/5 backdrop-blur-sm sm:px-4 sm:py-3.5">
-            <span className="block truncate text-lg font-black leading-none text-amber-400 xs:text-xl sm:text-2xl">
-              {activeTrackId ? formatNumber(activeTrackPlays) : formatNumber(Number(artist.totalPlays || 0))}
-            </span>
-            <span className="mt-1.5 block truncate text-[10px] font-medium text-secondry sm:text-xs">Plays</span>
-          </div>
-
           <div className="min-w-0 rounded-xl border border-cyan-400/20 bg-cyan-500/8 px-2.5 py-3 shadow-sm shadow-cyan-400/5 backdrop-blur-sm sm:px-4 sm:py-3.5">
             <span className="block truncate text-lg font-black leading-none text-cyan-400 xs:text-xl sm:text-2xl">
               {activeTrackId ? formatNumber(activeTrackDownloads) : formatNumber(Number(artist.totalDownloads || 0))}

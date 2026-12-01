@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 
 import Dock, { type DockItemData } from './Dock'
+import { normalizeAppPathname } from '@/lib/normalize-app-pathname'
 
 interface DockBarProps {
   onScrollToSearch?: () => void
@@ -31,10 +32,11 @@ function getMobileDockServerSnapshot() {
 }
 
 const DockBar = ({ onScrollToSearch, searchHref }: DockBarProps) => {
-  const pathname = usePathname() ?? ''
+  const pathname = normalizeAppPathname(usePathname())
   const router = useRouter()
   const isAudio = pathname === '/Audio'
-  const isVideo = pathname === '/' || pathname.startsWith('/video/')
+  const isVideo =
+    pathname === '/' || pathname.startsWith('/video/') || pathname.startsWith('/Comedy/')
   const isPictures = pathname === '/pictures'
   const isSearch = pathname === '/search'
   const resolvedSearchHref = searchHref ?? '/search'

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Download, Moon, Sun, X } from 'lucide-react';
 import { useClickOutside } from "./useClickOutside";
 import { usePathname, useRouter } from 'next/navigation';
+import { normalizeAppPathname } from '@/lib/normalize-app-pathname';
 
 interface DownloadEntry {
   id: string;
@@ -19,7 +20,7 @@ const Navbar = () => {
   const [isDark, setIsDark] = useState(false);
   const [isChromeHidden, setIsChromeHidden] = useState(false);
   const navRef = useRef<HTMLHeadingElement>(null);
-  const pathname = usePathname();
+  const pathname = normalizeAppPathname(usePathname());
   const router = useRouter();
 
   useClickOutside(navRef, () => {
