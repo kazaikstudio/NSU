@@ -25,7 +25,7 @@ const TrendingArtist: React.FC<TrendingArtistProps> = ({ artist, isTop }) => {
 
   const handleOpenArtist = () => {
     if (artist.id) {
-      router.push(`/artist/${encodeURIComponent(artist.id)}`);
+      router.push(`/artist?id=${encodeURIComponent(artist.id)}`);
     }
   };
 

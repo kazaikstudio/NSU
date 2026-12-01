@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { ArrowLeft, Bell, BellOff, Radio, Share2, Sparkles } from 'lucide-react';
-import { useParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import AudioRow from '@/components/AudioRow';
 import ArtistProfileLoading from '@/components/ArtistProfileLoading';
 import { getArtistById } from '@/lib/artists';
@@ -69,8 +69,9 @@ function getDriveFileId(fileUrl: string) {
   return value ? decodeURIComponent(value) : null;
 }
 
-export default function PublicArtistDetailPage() {
-  const params = useParams<{ id: string }>();
+function PublicArtistDetailPageContent() {
+  const searchParams = useSearchParams();
+  const params = { id: searchParams.get('id') || '' };
   const [artist, setArtist] = useState<Artist | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(() => !hasClientCachedData(`artist:${params.id}`));
@@ -559,5 +560,13 @@ export default function PublicArtistDetailPage() {
         <span className="hidden sm:inline">{shareStatus || 'Share'}</span>
       </button>
     </main>
+  );
+}
+
+export default function PublicArtistDetailPage() {
+  return (
+    <Suspense fallback={null}>
+      <PublicArtistDetailPageContent />
+    </Suspense>
   );
 }

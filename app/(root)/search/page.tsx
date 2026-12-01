@@ -443,7 +443,7 @@ function SearchClient() {
                   {artists.map((artist) => (
                     <a
                       key={artist.id}
-                      href={`/artist/${encodeURIComponent(artist.id)}`}
+                      href={`/artist?id=${encodeURIComponent(artist.id)}`}
                       className="group flex items-center gap-3 rounded-2xl border border-card1/15 bg-cardcl/60 px-4 py-3 backdrop-blur-sm transition hover:border-navlink/30 hover:shadow-lg hover:shadow-navlink/5"
                     >
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-linear-to-br from-navlink/20 to-glow/10 text-sm font-bold text-navlink">

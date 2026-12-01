@@ -150,7 +150,7 @@ export default function ArtistList({ searchTerm }: { searchTerm: string }) {
     <div className="col-span-full grid grid-cols-1 sm:grid-cols-2 p-1 gap-0.5">
       {filteredArtists.map((artist) => (
         <Link
-          href={`/artist/${encodeURIComponent(artist.id)}`}
+          href={`/artist?id=${encodeURIComponent(artist.id)}`}
           key={artist.id}
           onMouseEnter={() => preloadArtist(artist.id)}
           onFocus={() => preloadArtist(artist.id)}

@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, useRef } from 'react';
-import { useParams } from 'next/navigation';
+import { useEffect, useState, useRef, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { getArtistById } from '@/lib/artists';
 import { extractAudioCoverArt } from '@/lib/audio-cover';
 import { ARTIST_STATUS_OPTIONS, getArtistStatusStyle } from '@/lib/artist-status';
@@ -60,8 +60,9 @@ function getPlayableAudioUrl(url: string | null | undefined) {
   return match?.[1] ? `/api/dashboard/media/${match[1]}` : url;
 }
 
-export default function ArtistDetailPage() {
-  const params = useParams<{ id: string }>();
+function ArtistDetailPageContent() {
+  const searchParams = useSearchParams();
+  const params = { id: searchParams.get('id') || '' };
   const [artist, setArtist] = useState<Artist | null>(null);
   const [loadingArtist, setLoadingArtist] = useState(true);
 
@@ -1524,5 +1525,13 @@ export default function ArtistDetailPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function ArtistDetailPage() {
+  return (
+    <Suspense fallback={null}>
+      <ArtistDetailPageContent />
+    </Suspense>
   );
 }

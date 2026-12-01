@@ -1091,7 +1091,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                           return (
                           <tr
                             key={artist.id}
-                            onClick={() => router.push(`/dashboard/artist/${artist.id}`)}
+                            onClick={() => router.push(`/dashboard/artist?id=${encodeURIComponent(artist.id)}`)}
                             className={`group cursor-pointer transition-all duration-200 ${isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50/80'}`}
                           >
                             <td className="px-6 py-4 font-medium">
