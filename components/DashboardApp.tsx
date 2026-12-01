@@ -180,25 +180,25 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         try {
           const { loadStaticDashboardData } = await import('@/lib/static-dashboard-data');
           const data = await loadStaticDashboardData();
-          setArtists(data.artists as any);
-          setMembers(data.members as any);
+          setArtists((data.artists || []) as Artist[]);
+          setMembers((data.members || []) as Member[]);
           setTotalUploads(Number(data.totalUploads || 0));
-          setHistory(data.history as any);
-          setStorageItems(data.storageItems as any);
-          setDriveStorage(data.driveStorage as any);
+          setHistory((data.history || []) as HistoryItem[]);
+          setStorageItems((data.storageItems || []) as StorageItem[]);
+          setDriveStorage((data.driveStorage || null) as DriveStorage | null);
           setDriveStorageError(data.driveStorageError || '');
-          setDriveStorageEntries(data.driveStorageEntries as any);
-          setDownloadRegions(data.downloadRegions as any);
+          setDriveStorageEntries((data.driveStorageEntries || []) as Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>);
+          setDownloadRegions((data.downloadRegions || []) as DownloadRegion[]);
           dashboardDataCache = {
-            artists: data.artists as any,
-            members: data.members as any,
+            artists: (data.artists || []) as Artist[],
+            members: (data.members || []) as Member[],
             totalUploads: Number(data.totalUploads || 0),
-            history: data.history as any,
-            storageItems: data.storageItems as any,
-            driveStorage: data.driveStorage as any,
+            history: (data.history || []) as HistoryItem[],
+            storageItems: (data.storageItems || []) as StorageItem[],
+            driveStorage: (data.driveStorage || null) as DriveStorage | null,
             driveStorageError: data.driveStorageError || '',
-            driveStorageEntries: data.driveStorageEntries as any,
-            downloadRegions: data.downloadRegions as any,
+            driveStorageEntries: (data.driveStorageEntries || []) as Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>,
+            downloadRegions: (data.downloadRegions || []) as DownloadRegion[],
           };
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Unable to load dashboard data';

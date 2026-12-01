@@ -93,7 +93,7 @@ export default function PublicArtistDetailPage() {
           const artistData = await loadStaticArtist(params.id || '');
           if (!artistData.artist) throw new Error('Artist not found');
           if (!cancelled) {
-            setArtist(artistData.artist as any);
+            setArtist(artistData.artist as Artist);
             setLoading(false);
           }
           return;
@@ -126,7 +126,7 @@ export default function PublicArtistDetailPage() {
 
     const loadMedia = async () => {
       try {
-        let mediaData: any;
+        let mediaData: { media?: unknown[] } = { media: [] };
         if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
           const { loadStaticArtistMedia } = await import('@/lib/static-dashboard-data');
           mediaData = await loadStaticArtistMedia(params.id || '');
@@ -138,7 +138,7 @@ export default function PublicArtistDetailPage() {
           });
         }
         if (!cancelled) {
-          const loadedTracks = (mediaData.media || []).filter((media: Track & { kind?: string }) => media.kind === 'track');
+          const loadedTracks = (mediaData.media || []).filter((media): media is Track & { kind?: string } => (media as { kind?: string }).kind === 'track') as (Track & { kind?: string })[];
           latestTrackId.current = loadedTracks[0]?.id || null;
           setTracks(loadedTracks);
         }

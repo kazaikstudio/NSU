@@ -192,7 +192,7 @@ export default function ArtistDetailPage() {
           const { loadStaticArtist, loadStaticArtistMedia } = await import('@/lib/static-dashboard-data');
           const artistData = await loadStaticArtist(params.id || '');
           if (artistData.artist) {
-            const a = artistData.artist as any;
+            const a = artistData.artist as Artist;
             setArtist(a as Artist);
             setArtistNameDraft(a.name);
             setArtistGenreDraft(a.genre);
@@ -201,7 +201,7 @@ export default function ArtistDetailPage() {
             try {
               const mediaData = await loadStaticArtistMedia(params.id || '');
               const media = mediaData.media || [];
-              setTracks(media.filter((item: any) => item.kind === 'track').map((item: any) => ({
+              setTracks(media.filter((item) => item.kind === 'track').map((item) => ({
                 id: item.id,
                 title: item.title,
                 album: item.album || 'Single',
@@ -210,9 +210,9 @@ export default function ArtistDetailPage() {
                 ownerArtistId: null,
                 ownerArtistName: null,
                 isShared: Boolean(item.featuredArtistId),
-                fileName: item.fileName,
-                fileUrl: item.fileUrl,
-                thumbnailUrl: item.thumbnailUrl,
+                fileName: item.fileName || '',
+                fileUrl: (item.fileUrl as string | undefined) ?? undefined,
+                thumbnailUrl: (item.thumbnailUrl as string | undefined) ?? undefined,
                 downloadCount: Number(item.downloadCount || 0),
                 uploadedAt: new Date(item.uploadedAt || item.createdAt || new Date().toISOString()).toISOString().split('T')[0],
               })));
@@ -287,9 +287,9 @@ export default function ArtistDetailPage() {
                   ownerArtistId: item.ownerArtistId || null,
                   ownerArtistName: item.ownerArtistName || null,
                   isShared: Boolean(item.featuredArtistId),
-                  fileName: item.fileName,
-                  fileUrl: item.fileUrl,
-                  thumbnailUrl: item.thumbnailUrl,
+                  fileName: item.fileName || '',
+                  fileUrl: (item.fileUrl as string | undefined) ?? undefined,
+                  thumbnailUrl: (item.thumbnailUrl as string | undefined) ?? undefined,
                   downloadCount: Number(item.downloadCount || 0),
                   uploadedAt: new Date(item.uploadedAt || item.createdAt || new Date().toISOString()).toISOString().split('T')[0],
                 })));

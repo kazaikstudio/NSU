@@ -1,9 +1,25 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // Client-side helpers for loading dashboard data from the static JSON files
 // shipped with the GitHub Pages build (the db/ directory copied to public/db/).
 // These mirror the API response shapes used by the dashboard so the UI can
 // render real data even though the API routes are not available statically.
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
+
+export interface StaticArtistMedia {
+  id: string;
+  kind?: string;
+  title: string;
+  album?: string | null;
+  fileName?: string | null;
+  fileUrl?: string | null;
+  thumbnailUrl?: string | null;
+  featuredArtistName?: string | null;
+  featuredArtistId?: string | null;
+  downloadCount?: number;
+  createdAt?: string;
+  uploadedAt?: string;
+}
 
 function dbUrl(file: string) {
   const prefix = basePath ? basePath.replace(/\/$/, '') : '';
@@ -125,23 +141,26 @@ export async function loadStaticArtist(id: string) {
   };
 }
 
-export async function loadStaticArtistMedia(id: string) {
+export async function loadStaticArtistMedia(id: string): Promise<{ media: StaticArtistMedia[] }> {
   const mediaDb = await readDb('artist_media.json');
-  const rows = mediaDb.rows.filter((m: any) => String(m.artist_id) === String(id));
-  const media = rows.map((m: any) => ({
-    id: m.id,
-    kind: m.kind,
-    title: m.title,
-    album: m.album,
-    fileName: m.file_name,
-    fileUrl: m.file_url,
-    thumbnailUrl: m.thumbnail_url,
-    featuredArtistName: m.featured_artist_name,
-    featuredArtistId: m.featured_artist_id,
-    downloadCount: Number(m.download_count || 0),
-    createdAt: m.created_at,
-    uploadedAt: m.created_at,
-  }));
+  const rows = mediaDb.rows.filter((m: unknown) => String((m as Record<string, unknown>).artist_id) === String(id));
+  const media = rows.map((m: unknown) => {
+    const r = m as Record<string, unknown>;
+    return {
+    id: String(r.id ?? ''),
+    kind: r.kind as string | undefined,
+    title: String(r.title ?? ''),
+    album: (r.album as string | null) ?? null,
+    fileName: (r.file_name as string | null) ?? null,
+    fileUrl: (r.file_url as string | null) ?? null,
+    thumbnailUrl: (r.thumbnail_url as string | null) ?? null,
+    featuredArtistName: (r.featured_artist_name as string | null) ?? null,
+    featuredArtistId: (r.featured_artist_id as string | null) ?? null,
+    downloadCount: Number(r.download_count || 0),
+    createdAt: r.created_at as string | undefined,
+    uploadedAt: r.created_at as string | undefined,
+  } as StaticArtistMedia;
+  });
   // fill tracksCount for the artist object lazily not needed here
   return { media };
 }
