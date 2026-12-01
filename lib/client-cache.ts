@@ -24,6 +24,11 @@ export function hasClientCachedData(key: string) {
   return completedClientRequests.has(key);
 }
 
+export function invalidateClientCachedData(key: string) {
+  pendingClientRequests.delete(key);
+  completedClientRequests.delete(key);
+}
+
 const STORAGE_PREFIX = 'nsu-cache:';
 const DEFAULT_TTL_MS = 30 * 60 * 1000;
 

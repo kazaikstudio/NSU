@@ -7,6 +7,7 @@ import DockBar from "../../components/DockBar";
 import HotComediesRowList from "../../components/HotComediesRowList";
 import { getClientCachedData, hasClientCachedData } from "@/lib/client-cache";
 import { getStoredThumbnailUrl } from "@/lib/media-url";
+import { isImageStorageItem, isVideoStorageItem } from "@/lib/storage-items";
 
 type HomeMediaItem = {
   id: string;
@@ -33,13 +34,6 @@ type StorageItem = {
 
 function getTalkShowThumbnailUrl(fileUrl: string | undefined, thumbnailUrl?: string | null) {
   return getStoredThumbnailUrl(fileUrl, thumbnailUrl, 640);
-}
-
-function isUploadedVideo(item: StorageItem): boolean {
-  const fileUrl = (item.file_url || "").toLowerCase().split(/[?#]/, 1)[0];
-  return item.type?.toLowerCase() === "video" ||
-    fileUrl.includes("/videos/") ||
-    /\.(mp4|webm|mov|avi|mkv)$/.test(fileUrl);
 }
 
 const FALLBACK_THUMBNAIL =
@@ -100,8 +94,8 @@ const Home = () => {
           date: item.created_at ? new Date(item.created_at).toLocaleDateString("en-GB") : "",
           url: item.file_url || "",
           fileUrl: item.file_url || "",
-          type: isUploadedVideo(item) ? "uploaded-video" as const : "talk-show" as const,
-          source: isUploadedVideo(item) ? "uploaded-video" as const : "talk-show" as const,
+          type: isVideoStorageItem(item) ? "uploaded-video" as const : "talk-show" as const,
+          source: isVideoStorageItem(item) ? "uploaded-video" as const : "talk-show" as const,
         }));
 
         if (!cancelled) setUploads(items);
@@ -121,10 +115,12 @@ const Home = () => {
     };
   }, []);
 
-  const featuredItems = uploads;
-  const marqueeItems = featuredItems.slice(0, 5);
   const videos = uploads.filter((item) => item.source === "uploaded-video");
-  const comedies = uploads.filter((item) => item.source !== "uploaded-video");
+  const comedies = uploads.filter((item) =>
+    item.source !== "uploaded-video" && !isImageStorageItem({ type: item.type, file_url: item.fileUrl }),
+  );
+  const featuredItems = videos;
+  const marqueeItems = featuredItems.slice(0, 5);
   const activeItems = selectedCategory === "videos" ? videos : comedies;
   const activeLoading = uploadsLoading;
   const activeError = uploadsError;

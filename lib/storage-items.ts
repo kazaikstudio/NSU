@@ -9,6 +9,30 @@ export interface StorageItemLike {
   createdAt?: string;
 }
 
+type StorageItemClassification = {
+  type?: string;
+  file_url?: string;
+  fileUrl?: string;
+};
+
+function getStorageItemUrl(item: StorageItemClassification) {
+  return (item.file_url || item.fileUrl || '').toLowerCase().split(/[?#]/, 1)[0];
+}
+
+export function isImageStorageItem(item: StorageItemClassification) {
+  const fileUrl = getStorageItemUrl(item);
+  return item.type?.toLowerCase() === 'image' ||
+    fileUrl.includes('/pic/') ||
+    /\.(avif|gif|jpe?g|png|webp)$/.test(fileUrl);
+}
+
+export function isVideoStorageItem(item: StorageItemClassification) {
+  const fileUrl = getStorageItemUrl(item);
+  return item.type?.toLowerCase() === 'video' ||
+    fileUrl.includes('/videos/') ||
+    /\.(mp4|webm|mov|avi|mkv)$/.test(fileUrl);
+}
+
 export const inMemoryStorageItems: StorageItemLike[] = [];
 
 export function getInMemoryStorageItems() {

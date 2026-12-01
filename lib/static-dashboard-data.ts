@@ -49,12 +49,11 @@ async function readDb(file: string): Promise<{ rows: any[] }> {
 }
 
 export async function loadStaticDashboardData() {
-  const [artistsDb, mediaDb, membersDb, storageDb, historyDb, regionsDb] = await Promise.all([
+  const [artistsDb, mediaDb, membersDb, storageDb, regionsDb] = await Promise.all([
     readDb('artists.json'),
     readDb('artist_media.json'),
     readDb('members.json'),
     readDb('storage_items.json'),
-    readDb('activity_logs.json'),
     readDb('download_regions.json'),
   ]);
 
@@ -115,15 +114,6 @@ export async function loadStaticDashboardData() {
 
   const totalUploads = mediaRows.filter((m: any) => m.kind === 'track').length;
 
-  const history = historyDb.rows.map((row: any) => ({
-    id: row.id,
-    action: row.action,
-    entityType: row.entity_type,
-    entityId: row.entity_id,
-    description: row.description,
-    createdAt: row.created_at,
-  }));
-
   const storageItems = storageDb.rows.map((row: any) => ({
     id: row.id,
     title: row.title,
@@ -143,7 +133,6 @@ export async function loadStaticDashboardData() {
     artists,
     members,
     totalUploads,
-    history,
     storageItems,
     driveStorage: null,
     driveStorageError: '',

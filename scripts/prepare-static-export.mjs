@@ -65,6 +65,11 @@ const uploadExtensionsByMimeType = {
   "audio/mpeg": ".mp3",
   "audio/ogg": ".ogg",
   "audio/wav": ".wav",
+  "image/avif": ".avif",
+  "image/gif": ".gif",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
   "video/mp4": ".mp4",
   "video/quicktime": ".mov",
   "video/webm": ".webm",
@@ -168,6 +173,7 @@ if (process.argv.includes("--restore")) {
   if (existsSync(dbSource)) {
     rmSync(dbTarget, { recursive: true, force: true });
     cpSync(dbSource, dbTarget, { recursive: true });
+    rmSync(join(dbTarget, "activity_logs.json"), { force: true });
     console.log(`Copied database files to ${staticDbDir}`);
   }
 

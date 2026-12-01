@@ -2,7 +2,7 @@
 
 import { Headphones, ImageIcon, Play, Search } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 
 import Dock, { type DockItemData } from './Dock'
 
@@ -14,6 +14,22 @@ interface DockBarProps {
   setSearchQuery?: Dispatch<SetStateAction<string>>
 }
 
+const MOBILE_DOCK_QUERY = '(max-width: 639px)'
+
+function subscribeToMobileDock(callback: () => void) {
+  const mediaQuery = window.matchMedia(MOBILE_DOCK_QUERY)
+  mediaQuery.addEventListener('change', callback)
+  return () => mediaQuery.removeEventListener('change', callback)
+}
+
+function getMobileDockSnapshot() {
+  return window.matchMedia(MOBILE_DOCK_QUERY).matches
+}
+
+function getMobileDockServerSnapshot() {
+  return false
+}
+
 const DockBar = ({ onScrollToSearch, searchHref }: DockBarProps) => {
   const pathname = usePathname() ?? ''
   const router = useRouter()
@@ -22,16 +38,11 @@ const DockBar = ({ onScrollToSearch, searchHref }: DockBarProps) => {
   const isPictures = pathname === '/pictures'
   const isSearch = pathname === '/search'
   const resolvedSearchHref = searchHref ?? '/search'
-  const [isMobile, setIsMobile] = useState<boolean>(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches
+  const isMobile = useSyncExternalStore(
+    subscribeToMobileDock,
+    getMobileDockSnapshot,
+    getMobileDockServerSnapshot,
   )
-
-  useEffect(() => {
-    const mql = window.matchMedia('(max-width: 639px)')
-    const handleChange = (e: MediaQueryListEvent) => setIsMobile(e.matches)
-    mql.addEventListener('change', handleChange)
-    return () => mql.removeEventListener('change', handleChange)
-  }, [])
 
   useEffect(() => {
     router.prefetch(resolvedSearchHref)

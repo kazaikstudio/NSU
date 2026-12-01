@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { updateStorageItemTitle } from './storage-items';
+import { isImageStorageItem, isVideoStorageItem, updateStorageItemTitle } from './storage-items';
+
+test('media storage items are recognized from their folder even when their type is wrong', () => {
+  assert.equal(isVideoStorageItem({ type: 'music', file_url: '/api/uploads/videos/clip' }), true);
+  assert.equal(isImageStorageItem({ type: 'image', file_url: '/upload' }), true);
+});
 
 test('updateStorageItemTitle updates the matching item and preserves others', () => {
   const items = [

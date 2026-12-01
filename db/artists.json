@@ -151,6 +151,25 @@
       "total_plays": 0,
       "created_at": "2026-12-01T16:26:16.597Z",
       "updated_at": "2026-12-01T16:26:16.597Z"
+    },
+    {
+      "id": "artist-row-1796149070443-8vk0h7",
+      "name": "Kaitali Moho",
+      "genre": "Lakubukubu",
+      "tracks_count": 0,
+      "status": "Active",
+      "bio": "",
+      "followers": 0,
+      "featured_track": "",
+      "monthly_listeners": 0,
+      "banner_url": "/api/uploads/Pic/1796149089083-5d3fc6dd-KAITALI-MOHO.jpg",
+      "profile_url": null,
+      "artist_id": "artist-1796149070443-niyw8l",
+      "email": null,
+      "total_downloads": 0,
+      "total_plays": 0,
+      "created_at": "2026-12-01T18:17:50.443Z",
+      "updated_at": "2026-12-01T18:17:50.443Z"
     }
   ]
 }

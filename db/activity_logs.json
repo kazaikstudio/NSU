@@ -1,3 +1,36 @@
 {
-  "rows": []
+  "rows": [
+    {
+      "id": 1,
+      "action": "created",
+      "entity_type": "artist",
+      "entity_id": "artist-row-1796149070443-8vk0h7",
+      "description": "Created artist Kaitali Moho",
+      "created_at": "2026-12-01T18:17:50.494Z"
+    },
+    {
+      "id": 2,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796149296798-1t8cb5",
+      "description": "Uploaded track file Gengi Nino by moho.mp3 for artist artist-row-1796149070443-8vk0h7",
+      "created_at": "2026-12-01T18:21:36.812Z"
+    },
+    {
+      "id": 3,
+      "action": "created",
+      "entity_type": "storage_item",
+      "entity_id": "storage-1796149391262-2n60n4",
+      "description": "Added storage record Kazaik 3d",
+      "created_at": "2026-12-01T18:23:11.344Z"
+    },
+    {
+      "id": 4,
+      "action": "created",
+      "entity_type": "storage_item",
+      "entity_id": "storage-1796149440087-obg66w",
+      "description": "Added storage record Sonny Erick",
+      "created_at": "2026-12-01T18:24:00.105Z"
+    }
+  ]
 }

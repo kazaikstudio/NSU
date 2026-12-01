@@ -3,9 +3,11 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { LayoutDashboard, Users, History, HardDrive, LogOut, Video } from 'lucide-react';
+import { LayoutDashboard, Users, HardDrive, LogOut, Video, Image as ImageIcon } from 'lucide-react';
 import { clampUploadProgress, formatUploadStatusMessage } from '@/lib/talk-show-upload';
 import { getStoredThumbnailUrl } from '@/lib/media-url';
+import { isImageStorageItem } from '@/lib/storage-items';
+import { invalidateClientCachedData } from '@/lib/client-cache';
 import { extractAudioCoverArt } from '@/lib/audio-cover';
 import { getArtistStatusStyle } from '@/lib/artist-status';
 import { getMemberStatusStyle } from '@/lib/member-status';
@@ -13,7 +15,7 @@ import type { DashboardUser } from '@/lib/dashboard-auth';
 import DashboardCharts from '@/components/DashboardCharts';
 import EditMemberModal, { type MemberFormValues } from '@/components/EditMemberModal';
 
-type NavPage = 'dashboard' | 'artists' | 'videos' | 'histories' | 'storage' | 'members';
+type NavPage = 'dashboard' | 'artists' | 'videos' | 'pictures' | 'storage' | 'members';
 
 interface Artist {
   id: string;
@@ -48,15 +50,6 @@ function getStorageThumbnailUrl(fileUrl: string, thumbnailUrl?: string | null) {
   if (thumbnailUrl) return thumbnailUrl;
 
   return getStoredThumbnailUrl(fileUrl, null, 320);
-}
-
-interface HistoryItem {
-  id: string;
-  action: string;
-  entityType: string;
-  entityId?: string | null;
-  description: string;
-  createdAt: string;
 }
 
 interface UploadResponsePayload {
@@ -94,7 +87,6 @@ interface DashboardDataCache {
   artists: Artist[];
   members: Member[];
   totalUploads: number;
-  history: HistoryItem[];
   storageItems: StorageItem[];
   driveStorage: DriveStorage | null;
   driveStorageError: string;
@@ -150,7 +142,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
 
   const [storageItems, setStorageItems] = useState<StorageItem[]>(() => dashboardDataCache?.storageItems ?? []);
   const [totalUploads, setTotalUploads] = useState(() => dashboardDataCache?.totalUploads ?? 0);
-  const [history, setHistory] = useState<HistoryItem[]>(() => dashboardDataCache?.history ?? []);
   const [driveStorage, setDriveStorage] = useState<DriveStorage | null>(() => dashboardDataCache?.driveStorage ?? null);
   const [driveStorageError, setDriveStorageError] = useState(() => dashboardDataCache?.driveStorageError ?? '');
   const [driveStorageEntries, setDriveStorageEntries] = useState<Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>>(() => dashboardDataCache?.driveStorageEntries ?? []);
@@ -183,7 +174,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
           setArtists((data.artists || []) as unknown as Artist[]);
           setMembers((data.members || []) as unknown as Member[]);
           setTotalUploads(Number(data.totalUploads || 0));
-          setHistory((data.history || []) as unknown as HistoryItem[]);
           setStorageItems((data.storageItems || []) as unknown as StorageItem[]);
           setDriveStorage((data.driveStorage || null) as unknown as DriveStorage | null);
           setDriveStorageError(data.driveStorageError || '');
@@ -193,7 +183,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
             artists: (data.artists || []) as unknown as Artist[],
             members: (data.members || []) as unknown as Member[],
             totalUploads: Number(data.totalUploads || 0),
-            history: (data.history || []) as unknown as HistoryItem[],
             storageItems: (data.storageItems || []) as unknown as StorageItem[],
             driveStorage: (data.driveStorage || null) as unknown as DriveStorage | null,
             driveStorageError: data.driveStorageError || '',
@@ -212,38 +201,34 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         // Legacy member-profile cleanup runs concurrently with the data load
         // instead of blocking it; it can not fail the dashboard either.
         void fetch('/api/dashboard/storage/member-profiles', { method: 'DELETE' }).catch(() => null);
-        const [artistsResponse, membersResponse, mediaResponse, historyResponse, storageResponse, regionsResponse] = await Promise.all([
+        const [artistsResponse, membersResponse, mediaResponse, storageResponse, regionsResponse] = await Promise.all([
           fetch('/api/dashboard/artists'),
           fetch('/api/members'),
           fetch('/api/dashboard/media'),
-          fetch('/api/dashboard/history'),
           fetch('/api/dashboard/storage'),
           fetch('/api/dashboard/regions'),
         ]);
 
         const isJson = (res: Response) => (res.headers.get('content-type') || '').toLowerCase().includes('application/json');
-        if (![artistsResponse, membersResponse, mediaResponse, historyResponse, storageResponse, regionsResponse].every(isJson)) {
+        if (![artistsResponse, membersResponse, mediaResponse, storageResponse, regionsResponse].every(isJson)) {
           throw new Error('Unable to load dashboard data');
         }
 
         const artistsData = await artistsResponse.json();
         const membersData = await membersResponse.json();
         const mediaData = await mediaResponse.json();
-        const historyData = await historyResponse.json();
         const storageData = await storageResponse.json();
         const regionsData = await regionsResponse.json();
 
         if (!artistsResponse.ok) throw new Error(artistsData.error || 'Unable to load artists');
         if (!membersResponse.ok) throw new Error(membersData.error || 'Unable to load members');
         if (!mediaResponse.ok) throw new Error(mediaData.error || 'Unable to load upload count');
-        if (!historyResponse.ok) throw new Error(historyData.error || 'Unable to load activity history');
         if (!storageResponse.ok) throw new Error(storageData.error || 'Unable to load storage');
         if (!regionsResponse.ok) throw new Error(regionsData.error || 'Unable to load download regions');
 
         setArtists(artistsData.artists || []);
         setMembers(membersData.members || []);
         setTotalUploads(Number(mediaData.totalUploads || 0));
-        setHistory(historyData.history || []);
         setStorageItems(storageData.items || []);
         setDriveStorage(storageData.driveStorage || null);
         setDriveStorageError(storageData.driveStorageError || '');
@@ -254,7 +239,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
           artists: artistsData.artists || [],
           members: membersData.members || [],
           totalUploads: Number(mediaData.totalUploads || 0),
-          history: historyData.history || [],
           storageItems: storageData.items || [],
           driveStorage: storageData.driveStorage || null,
           driveStorageError: storageData.driveStorageError || '',
@@ -312,7 +296,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       artists,
       members,
       totalUploads,
-      history,
       storageItems,
       driveStorage,
       driveStorageError,
@@ -323,7 +306,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     artists,
     members,
     totalUploads,
-    history,
     storageItems,
     driveStorage,
     driveStorageError,
@@ -342,7 +324,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       { id: 'members' as NavPage, label: 'Members', icon: <Users className="h-5 w-5" /> },
       { id: 'artists' as NavPage, label: 'Artists', icon: <Users className="h-5 w-5" /> },
       { id: 'videos' as NavPage, label: 'Videos', icon: <Video className="h-5 w-5" /> },
-      { id: 'histories' as NavPage, label: 'Histories', icon: <History className="h-5 w-5" /> },
+      { id: 'pictures' as NavPage, label: 'Pictures', icon: <ImageIcon className="h-5 w-5" /> },
       { id: 'storage' as NavPage, label: 'Storage', icon: <HardDrive className="h-5 w-5" /> },
     ],
     []
@@ -471,16 +453,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     if (response.ok) setMembers((prev) => prev.filter((member) => member.id !== id));
   }, []);
 
-  const handleDeleteHistory = useCallback(async (id: string) => {
-    const response = await fetch(`/api/dashboard/history?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    if (response.ok) setHistory((prev) => prev.filter((item) => item.id !== id));
-  }, []);
-
-  const handleClearHistory = useCallback(async () => {
-    const response = await fetch('/api/dashboard/history', { method: 'DELETE' });
-    if (response.ok) setHistory([]);
-  }, []);
-
   const filteredMembers = useMemo(() => {
     if (memberCategoryFilter === 'All') return members;
     return members.filter((m) => m.category === memberCategoryFilter);
@@ -570,6 +542,11 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       return;
     }
 
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+      setUploadMessage('Uploads are unavailable on the read-only GitHub Pages site.');
+      return;
+    }
+
     setUploading(true);
     setUploadProgress(0);
     setUploadMessage(fileToUpload.type.startsWith('video/') ? 'Generating video thumbnail…' : 'Uploading file…');
@@ -582,7 +559,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       formData.append('source', 'talk-show');
       const generatedThumbnail = fileToUpload.type.startsWith('video/') || typeToUse === 'video'
         ? await generateVideoThumbnail(fileToUpload)
-        : await extractAudioCoverArt(fileToUpload).then((cover) => cover ? new File([cover.blob], cover.name, { type: cover.blob.type }) : null);
+        : fileToUpload.type.startsWith('audio/')
+          ? await extractAudioCoverArt(fileToUpload).then((cover) => cover ? new File([cover.blob], cover.name, { type: cover.blob.type }) : null)
+          : null;
       if (generatedThumbnail) {
         formData.append('thumbnail', generatedThumbnail);
       }
@@ -619,6 +598,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         throw new Error('Upload completed but no storage item was returned.');
       }
       setStorageItems((prev) => [newItem, ...prev]);
+      invalidateClientCachedData('home:uploads');
       setUploadTitle('');
       setUploadFile(null);
       setUploadProgress(100);
@@ -680,6 +660,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       }
 
       setStorageItems((prev) => prev.filter((item) => item.id !== id));
+      invalidateClientCachedData('home:uploads');
       if (editingStorageItemId === id) {
         setEditingStorageItemId(null);
         setEditingStorageTitle('');
@@ -712,6 +693,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       setStorageItems((prev) => prev.map((current) => current.id === item.id
         ? { ...current, thumbnail_url: data.item?.thumbnail_url || null }
         : current));
+      invalidateClientCachedData('home:uploads');
       setUploadMessage('Thumbnail updated successfully.');
     } catch (error) {
       setUploadMessage(error instanceof Error ? error.message : 'Unable to update thumbnail.');
@@ -740,6 +722,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       setStorageItems((prev) =>
         prev.map((item) => (item.id === id ? { ...item, title: editingStorageTitle } : item))
       );
+      invalidateClientCachedData('home:uploads');
       setEditingStorageItemId(null);
       setEditingStorageTitle('');
       setUploadMessage('Talk Show upload updated successfully.');
@@ -1147,6 +1130,163 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
             </div>
           )}
 
+          {activePage === 'pictures' && (
+            <div className="space-y-6">
+              <section className={`rounded-2xl border p-6 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85' : 'border-slate-200 bg-white/85'}`}>
+                <h2 className="text-xl font-bold tracking-tight">Pictures</h2>
+                <p className={`mt-1 text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                  Upload images and manage the title and details shown in the public Pictures gallery.
+                </p>
+
+                <form
+                  className="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (uploadFile && !uploadFile.type.startsWith('image/')) {
+                      setUploadMessage('Please choose an image file.');
+                      return;
+                    }
+                    void submitUpload(
+                      uploadFile,
+                      uploadTitle.trim() || uploadFile?.name.replace(/\.[^/.]+$/, '') || '',
+                      'image',
+                    );
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={uploadTitle}
+                    onChange={(event) => setUploadTitle(event.target.value)}
+                    placeholder="Image title"
+                    aria-label="Image title"
+                    className={`rounded-xl border px-4 py-2.5 text-sm outline-none focus:border-indigo-500 ${
+                      isDarkMode ? 'border-slate-800 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
+                    }`}
+                  />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    aria-label="Choose image to upload"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] || null;
+                      setUploadFile(file);
+                      if (file && !uploadTitle.trim()) {
+                        setUploadTitle(file.name.replace(/\.[^/.]+$/, ''));
+                      }
+                    }}
+                    className={`rounded-xl border px-3 py-2 text-sm ${
+                      isDarkMode ? 'border-slate-800 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={uploading}
+                    className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {uploading ? 'Uploading…' : 'Upload image'}
+                  </button>
+                </form>
+
+                {(uploading || uploadProgress > 0) && (
+                  <div className={`mt-4 h-2 overflow-hidden rounded-full ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                    <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${uploadProgress}%` }} />
+                  </div>
+                )}
+                {uploadMessage && (
+                  <p className={`mt-3 text-sm ${uploadMessage.includes('Unable') || uploadMessage.includes('Error') ? 'text-rose-400' : 'text-emerald-500'}`} role="status">
+                    {uploadMessage}
+                  </p>
+                )}
+              </section>
+
+              <section className={`rounded-2xl border p-6 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85' : 'border-slate-200 bg-white/85'}`}>
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold">Uploaded images</h3>
+                    <p className={`mt-1 text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                      These images and their details appear on the public Pictures page.
+                    </p>
+                  </div>
+                  <span className="text-xs text-slate-500">{storageItems.filter(isImageStorageItem).length} image(s)</span>
+                </div>
+
+                {storageItems.filter(isImageStorageItem).length === 0 ? (
+                  <p className={`rounded-xl border border-dashed p-8 text-center text-sm ${isDarkMode ? 'border-slate-800 text-slate-500' : 'border-slate-300 text-slate-500'}`}>
+                    No images uploaded yet.
+                  </p>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {storageItems.filter(isImageStorageItem).map((item) => (
+                      <article key={item.id} className={`overflow-hidden rounded-xl border ${isDarkMode ? 'border-slate-800 bg-slate-950/50' : 'border-slate-200 bg-white'}`}>
+                        <div className="relative aspect-4/3 bg-slate-950">
+                          <Image src={item.file_url} alt={item.title} fill unoptimized className="object-cover" />
+                        </div>
+                        <div className="space-y-3 p-3">
+                          {editingStorageItemId === item.id ? (
+                            <input
+                              value={editingStorageTitle}
+                              onChange={(event) => setEditingStorageTitle(event.target.value)}
+                              aria-label={`Edit title for ${item.title}`}
+                              className={`w-full rounded-lg border px-3 py-2 text-sm ${isDarkMode ? 'border-slate-700 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'}`}
+                            />
+                          ) : (
+                            <div>
+                              <h4 className="truncate text-sm font-semibold" title={item.title}>{item.title}</h4>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {item.created_at ? new Date(item.created_at).toLocaleDateString() : 'Uploaded image'}
+                              </p>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-end gap-2">
+                            {editingStorageItemId === item.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleUpdateStorageItem(item.id)}
+                                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingStorageItemId(null);
+                                    setEditingStorageTitle('');
+                                  }}
+                                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${isDarkMode ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-700'}`}
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingStorageItemId(item.id);
+                                  setEditingStorageTitle(item.title);
+                                }}
+                                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${isDarkMode ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-700'}`}
+                              >
+                                Edit details
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteStorageItem(item.id)}
+                              className="rounded-lg border border-rose-500/30 px-3 py-1.5 text-xs font-semibold text-rose-400"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
           {activePage === 'videos' && (
             <div className="space-y-6">
               {/* Page Header */}
@@ -1181,7 +1321,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     if (editingStorageItemId) {
                       void handleUpdateStorageItem(editingStorageItemId);
                     } else if (uploadFile) {
-                      void submitUpload(uploadFile, uploadTitle.trim() || uploadFile.name.replace(/\.[^/.]+$/, ""), uploadType);
+                      const mediaType = uploadFile.type.startsWith('video/') ? 'video' : 'music';
+                      void submitUpload(uploadFile, uploadTitle.trim() || uploadFile.name.replace(/\.[^/.]+$/, ""), mediaType);
                     }
                   }}
                   className="mt-5"
@@ -1460,88 +1601,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       );
                     })}
                   </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activePage === 'histories' && (
-            <div className="space-y-6">
-              {/* Page Header */}
-              <div className={`rounded-2xl border p-6 backdrop-blur-xl transition-all duration-300 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85 shadow-xl shadow-black/30' : 'border-slate-200/80 bg-white/85 shadow-lg shadow-slate-200/50'}`}>
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">Activity History</h2>
-                    <p className={isDarkMode ? 'mt-1 text-sm text-slate-400' : 'mt-1 text-sm text-slate-600'}>
-                      Every recorded dashboard change with the exact time it happened.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleClearHistory}
-                    disabled={history.length === 0}
-                    className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-2 text-sm font-semibold text-rose-400 shadow-sm transition-all duration-200 hover:bg-rose-500/15 hover:border-rose-500/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Clear all history
-                  </button>
-                </div>
-              </div>
-
-              {/* Table Container */}
-              <div className={`overflow-hidden rounded-2xl border backdrop-blur-xl transition-all duration-300 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85 shadow-xl shadow-black/30' : 'border-slate-200/80 bg-white/85 shadow-lg shadow-slate-200/50'}`}>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className={`border-b text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'border-slate-800/80 bg-slate-950/40 text-slate-400' : 'border-slate-200 bg-slate-50/70 text-slate-500'}`}>
-                      <tr>
-                        <th className="px-6 py-4">Change</th>
-                        <th className="px-6 py-4">Type</th>
-                        <th className="px-6 py-4">Time</th>
-                      </tr>
-                    </thead>
-                    <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800/80' : 'divide-slate-200/80'}`}>
-                      {history.length === 0 ? (
-                        <tr>
-                          <td colSpan={3} className="px-6 py-16 text-center">
-                            <div className="flex flex-col items-center justify-center">
-                              <div className={`mb-3 flex h-12 w-12 items-center justify-center rounded-full border ${isDarkMode ? 'border-slate-800 bg-slate-800/50 text-slate-500' : 'border-slate-200 bg-slate-100 text-slate-400'}`}>
-                                <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                              </div>
-                              <p className={`text-sm font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>No activity recorded yet.</p>
-                              <p className="mt-1 text-xs text-slate-500">Dashboard events will appear here as they occur.</p>
-                            </div>
-                          </td>
-                        </tr>
-                      ) : history.map((item) => (
-                        <tr
-                          key={item.id}
-                          className={`transition-colors duration-150 ${isDarkMode ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50/80'}`}
-                        >
-                          <td className={`px-6 py-4 font-medium ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
-                            {item.description}
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className="inline-flex items-center rounded-md bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-indigo-400">
-                              {item.action} {item.entityType.replace('_', ' ')}
-                            </span>
-                          </td>
-                          <td className={`whitespace-nowrap px-6 py-4 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                            <div className="flex items-center justify-between gap-6">
-                              <span className="font-mono text-xs">{new Date(item.createdAt).toLocaleString()}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteHistory(item.id)}
-                                className="rounded-lg border border-rose-500/20 bg-rose-500/5 px-2.5 py-1 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/15 hover:border-rose-500/30 active:scale-95"
-                              >
-                                Clear
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
                 </div>
               </div>
             </div>
