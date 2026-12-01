@@ -58,6 +58,61 @@ const patches = [
 const encoded = (value) => value.split(/[\\/]/).join("__");
 const backupDirPath = (relativePath) => join(backupDir, `dir__${encoded(relativePath)}`);
 const backupFilePath = (relativePath) => join(backupDir, `file__${encoded(relativePath)}`);
+const uploadExtensionsByMimeType = {
+  "audio/aac": ".aac",
+  "audio/flac": ".flac",
+  "audio/mp4": ".m4a",
+  "audio/mpeg": ".mp3",
+  "audio/ogg": ".ogg",
+  "audio/wav": ".wav",
+  "video/mp4": ".mp4",
+  "video/quicktime": ".mov",
+  "video/webm": ".webm",
+};
+
+function prepareStaticUploadUrls(storageSource, storageTarget, dbTarget) {
+  const extensions = new Map();
+  const register = (row) => {
+    if (typeof row?.file_url !== "string" || !row.file_url.startsWith("/api/uploads/")) return;
+    const relativePath = decodeURIComponent(row.file_url.slice("/api/uploads/".length));
+    if (/[.][^\\/]+$/.test(relativePath)) return;
+
+    const localPath = join(storageSource, relativePath);
+    if (!existsSync(localPath)) return;
+    const extension =
+      (typeof row.file_name === "string" && /\.([a-z0-9]+)$/i.exec(row.file_name)?.[0]) ||
+      uploadExtensionsByMimeType[String(row.mime_type || "").toLowerCase()] ||
+      (relativePath.toLowerCase().startsWith("videos/") ? ".mp4" : relativePath.toLowerCase().startsWith("audios/") ? ".mp3" : "");
+
+    if (extension) extensions.set(relativePath, extension);
+  };
+
+  for (const jsonFile of ["artist_media.json", "storage_items.json"]) {
+    const filePath = join(dbTarget, jsonFile);
+    if (!existsSync(filePath)) continue;
+    const data = JSON.parse(readFileSync(filePath, "utf8"));
+    for (const row of Array.isArray(data?.rows) ? data.rows : []) register(row);
+  }
+
+  for (const [relativePath, extension] of extensions) {
+    const sourcePath = join(storageTarget, relativePath);
+    const extendedPath = `${sourcePath}${extension}`;
+    if (existsSync(sourcePath) && !existsSync(extendedPath)) renameSync(sourcePath, extendedPath);
+  }
+
+  for (const jsonFile of ["artist_media.json", "storage_items.json"]) {
+    const filePath = join(dbTarget, jsonFile);
+    if (!existsSync(filePath)) continue;
+    const data = JSON.parse(readFileSync(filePath, "utf8"));
+    for (const row of Array.isArray(data?.rows) ? data.rows : []) {
+      if (typeof row?.file_url !== "string" || !row.file_url.startsWith("/api/uploads/")) continue;
+      const relativePath = decodeURIComponent(row.file_url.slice("/api/uploads/".length));
+      const extension = extensions.get(relativePath);
+      if (extension) row.file_url += extension;
+    }
+    writeFileSync(filePath, JSON.stringify(data, null, 2));
+  }
+}
 
 function moveToBackup(from, to) {
   try {
@@ -121,6 +176,7 @@ if (process.argv.includes("--restore")) {
   if (existsSync(storageSource)) {
     rmSync(storageTarget, { recursive: true, force: true });
     cpSync(storageSource, storageTarget, { recursive: true });
+    prepareStaticUploadUrls(storageSource, storageTarget, dbTarget);
     console.log(`Copied uploads to public/api/uploads`);
   }
 

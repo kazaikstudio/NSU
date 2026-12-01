@@ -52,7 +52,7 @@
 body {
   background:
     linear-gradient(to right, rgba(207, 216, 255, 0.5), rgba(132, 141, 255, 0.2)),
-    url('/bg/light.jpeg');
+    var(--nsu-light-background);
 
     background-size: cover;
     background-position: center;
@@ -68,7 +68,7 @@ body {
 html.dark body {
   background:
     linear-gradient(to right, rgba(18, 0, 25, 0.7), rgba(2, 0, 46, 0.7)),
-    url('/bg/dark.jpeg');
+    var(--nsu-dark-background);
 
   background-size: cover;
   background-position: center;

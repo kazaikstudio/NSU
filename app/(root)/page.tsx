@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import DockBar from "../../components/DockBar";
-import DownloadModal from "../../components/DownloadModal";
 import HotComediesRowList from "../../components/HotComediesRowList";
 import { getClientCachedData, hasClientCachedData } from "@/lib/client-cache";
 import { getStoredThumbnailUrl } from "@/lib/media-url";
@@ -18,31 +17,30 @@ type HomeMediaItem = {
   date: string;
   url: string;
   views?: number;
-  type?: "official" | "short" | "talk-show";
-  source?: "youtube" | "talk-show";
+  type?: "uploaded-video" | "talk-show";
+  source?: "uploaded-video" | "talk-show";
   fileUrl?: string;
 };
 
 type StorageItem = {
   id: string | number;
   title?: string;
+  type?: string;
   file_url?: string;
   thumbnail_url?: string | null;
   created_at?: string;
-};
-
-type YouTubeFeedPayload = {
-  videos?: Partial<HomeMediaItem>[];
-  shorts?: Partial<HomeMediaItem>[];
-  error?: string;
 };
 
 function getTalkShowThumbnailUrl(fileUrl: string | undefined, thumbnailUrl?: string | null) {
   return getStoredThumbnailUrl(fileUrl, thumbnailUrl, 640);
 }
 
-const CHANNEL_ID = "UCDwZ_ENzU7LIDA5F8EYf1Jg";
-const YOUTUBE_CACHE_KEY = `home:youtube:${CHANNEL_ID}`;
+function isUploadedVideo(item: StorageItem): boolean {
+  const fileUrl = (item.file_url || "").toLowerCase().split(/[?#]/, 1)[0];
+  return item.type?.toLowerCase() === "video" ||
+    fileUrl.includes("/videos/") ||
+    /\.(mp4|webm|mov|avi|mkv)$/.test(fileUrl);
+}
 
 const FALLBACK_THUMBNAIL =
   "data:image/svg+xml;utf8," +
@@ -51,91 +49,28 @@ const FALLBACK_THUMBNAIL =
   );
 
 const Home = () => {
-  const [youtubeVideos, setYoutubeVideos] = useState<HomeMediaItem[]>([]);
   const [uploads, setUploads] = useState<HomeMediaItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<"youtube" | "comedies">("youtube");
-  const [youtubeLoading, setYoutubeLoading] = useState(() => !hasClientCachedData(YOUTUBE_CACHE_KEY));
+  const [selectedCategory, setSelectedCategory] = useState<"videos" | "comedies">("videos");
   const [uploadsLoading, setUploadsLoading] = useState(() => !hasClientCachedData("home:uploads"));
-  const [youtubeError, setYoutubeError] = useState("");
   const [uploadsError, setUploadsError] = useState("");
-  const [activeDownloadVideoId, setActiveDownloadVideoId] = useState<string | null>(null);
-  const [downloadPosition, setDownloadPosition] = useState<{ x: number; y: number } | null>(null);
-  const [downloadAnchor, setDownloadAnchor] = useState<HTMLElement | null>(null);
 
   const router = useRouter();
   const gridSectionRef = useRef<HTMLDivElement>(null);
   const marqueeRef = useRef<HTMLDivElement>(null);
 
   const openPlayer = (video: HomeMediaItem) => {
-    if (video.source === "youtube") {
-      router.push(`/video/${encodeURIComponent(video.id)}`);
+    if (video.source === "uploaded-video" && video.fileUrl) {
+      window.open(video.fileUrl, "_blank", "noopener,noreferrer");
       return;
     }
 
     router.push(`/Comedy/${encodeURIComponent(video.id)}`);
   };
 
-  const openDownloadModal = (event: MouseEvent<HTMLButtonElement>, videoId: string) => {
-    event.stopPropagation();
-    const rect = event.currentTarget.getBoundingClientRect();
-    setActiveDownloadVideoId(videoId);
-    setDownloadPosition({ x: rect.left + rect.width / 2, y: rect.bottom + 8 });
-    setDownloadAnchor(event.currentTarget);
-  };
-
-  const closeDownloadModal = () => {
-    setActiveDownloadVideoId(null);
-    setDownloadPosition(null);
-    setDownloadAnchor(null);
-  };
-
-  const handleCategoryChange = (category: "youtube" | "comedies") => {
+  const handleCategoryChange = (category: "videos" | "comedies") => {
     setSelectedCategory(category);
     gridSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const fetchYouTubeVideos = async () => {
-      try {
-        setYoutubeLoading(true);
-        setYoutubeError("");
-
-        const payload = await getClientCachedData(YOUTUBE_CACHE_KEY, async () => {
-          const response = await fetch(`/api/youtube/videos?channelId=${CHANNEL_ID}`, { cache: "no-store" });
-          const data = (await response.json().catch(() => ({}))) as YouTubeFeedPayload;
-          if (!response.ok) throw new Error(data.error || `Server error status: ${response.status}`);
-          return data;
-        });
-
-        const items = (payload.videos ?? []).map((video) => ({
-          ...video,
-          id: String(video.id ?? ""),
-          title: video.title || "YouTube video",
-          thumbnail: video.thumbnail || FALLBACK_THUMBNAIL,
-          date: video.date ? new Date(video.date).toLocaleDateString("en-GB") : "",
-          url: video.url || `https://www.youtube.com/watch?v=${video.id}`,
-          type: "official" as const,
-          source: "youtube" as const,
-        })).filter((video) => video.id);
-
-        if (!cancelled) setYoutubeVideos(items);
-      } catch (err) {
-        if (!cancelled) {
-          console.error("Fetch YouTube videos failed:", err);
-          setYoutubeError(err instanceof Error ? err.message : "Unknown error");
-        }
-      } finally {
-        if (!cancelled) setYoutubeLoading(false);
-      }
-    };
-
-    void fetchYouTubeVideos();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,8 +81,15 @@ const Home = () => {
         setUploadsError("");
 
         const storageItems = await getClientCachedData("home:uploads", async () => {
+          if (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1") {
+            const { loadStaticDashboardData } = await import("@/lib/static-dashboard-data");
+            const data = await loadStaticDashboardData();
+            return data.storageItems as StorageItem[];
+          }
+
           const response = await fetch("/api/dashboard/storage", { cache: "no-store" });
           const payload = (await response.json().catch(() => ({ items: [] }))) as { items?: StorageItem[] };
+          if (!response.ok) throw new Error(`Server error status: ${response.status}`);
           return payload.items || [];
         });
 
@@ -158,8 +100,8 @@ const Home = () => {
           date: item.created_at ? new Date(item.created_at).toLocaleDateString("en-GB") : "",
           url: item.file_url || "",
           fileUrl: item.file_url || "",
-          type: "talk-show" as const,
-          source: "talk-show" as const,
+          type: isUploadedVideo(item) ? "uploaded-video" as const : "talk-show" as const,
+          source: isUploadedVideo(item) ? "uploaded-video" as const : "talk-show" as const,
         }));
 
         if (!cancelled) setUploads(items);
@@ -179,11 +121,13 @@ const Home = () => {
     };
   }, []);
 
-  const featuredItems = youtubeVideos.length ? youtubeVideos : uploads;
+  const featuredItems = uploads;
   const marqueeItems = featuredItems.slice(0, 5);
-  const activeItems = selectedCategory === "youtube" ? youtubeVideos : uploads;
-  const activeLoading = selectedCategory === "youtube" ? youtubeLoading : uploadsLoading;
-  const activeError = selectedCategory === "youtube" ? youtubeError : uploadsError;
+  const videos = uploads.filter((item) => item.source === "uploaded-video");
+  const comedies = uploads.filter((item) => item.source !== "uploaded-video");
+  const activeItems = selectedCategory === "videos" ? videos : comedies;
+  const activeLoading = uploadsLoading;
+  const activeError = uploadsError;
 
   // Auto-slide effect for mobile screens (< 640px)
   useEffect(() => {
@@ -284,10 +228,10 @@ const Home = () => {
               </span>
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-primary tracking-tight leading-tight">
-                  Top 6 Most Viewed
+                  Recent Uploads
                 </h3>
                 <p className="text-[11px] font-medium text-rose-400">
-                  Trending & Most Played Visuals
+                  The latest videos and media
                 </p>
               </div>
             </div>
@@ -344,19 +288,17 @@ const Home = () => {
             <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-black/20 p-1">
               <button
                 type="button"
-                onClick={() => handleCategoryChange("youtube")}
+                onClick={() => handleCategoryChange("videos")}
                 className={`w-full justify-center px-4 py-2 text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center gap-2 rounded-lg cursor-pointer ${
-                  selectedCategory === "youtube"
+                  selectedCategory === "videos"
                     ? "bg-rose-600 text-white shadow-md shadow-rose-950/40"
                     : "text-secondry hover:text-primary hover:bg-white/5"
                 }`}
               >
                 <span>💥</span>
-                <span>
-                  <span className="hidden sm:inline">YouTube </span>Videos
-                </span>
-                <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${selectedCategory === "youtube" ? "bg-white/20 text-white" : "bg-white/10 text-secondry"}`}>
-                  {youtubeVideos.length}
+                <span>Uploaded Videos</span>
+                <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${selectedCategory === "videos" ? "bg-white/20 text-white" : "bg-white/10 text-secondry"}`}>
+                  {videos.length}
                 </span>
               </button>
 
@@ -370,9 +312,9 @@ const Home = () => {
                 }`}
               >
                 <span>⚡</span>
-                <span>Hot Comedies</span>
+                <span>Other Uploads</span>
                 <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${selectedCategory === "comedies" ? "bg-white/20 text-white" : "bg-white/10 text-secondry"}`}>
-                  {uploads.length}
+                  {comedies.length}
                 </span>
               </button>
             </div>
@@ -382,17 +324,17 @@ const Home = () => {
             <div className="flex flex-col gap-1">
               {activeLoading ? (
                 <p className="text-secondry col-span-full py-12 text-center">
-                  {selectedCategory === "youtube" ? "Loading videos from YouTube..." : "Loading uploads..."}
+                  Loading uploads...
                 </p>
               ) : activeError ? (
                 <p className="text-red-400 col-span-full py-12 text-center">
-                  Error loading {selectedCategory === "youtube" ? "videos" : "uploads"}: {activeError}
+                  Error loading uploads: {activeError}
                 </p>
               ) : activeItems.length === 0 ? (
                 <p className="text-secondry col-span-full py-12 text-center">No content matches your selection.</p>
               ) : selectedCategory === "comedies" ? (
                 <HotComediesRowList
-                  items={uploads.map((video) => ({
+                  items={comedies.map((video) => ({
                     id: video.id,
                     title: video.title,
                     date: video.date,
@@ -402,56 +344,37 @@ const Home = () => {
                   onOpenAction={(item) => router.push(`/Comedy/${encodeURIComponent(item.id)}`)}
                 />
               ) : (
-                activeItems.map((video) => (
-                  <div
-                    key={video.id}
-                    onClick={() => openPlayer(video)}
-                    className="group relative flex items-center justify-between gap-3 rounded-xl bg-white/10 p-2.5 transition-all duration-300 hover:border-card1/40 hover:bg-card1/10 cursor-pointer shadow-sm"
-                  >
-                    <div className="relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-xl bg-black">
-                      <Image
-                        src={video.thumbnail}
-                        alt={video.title}
-                        fill
-                        sizes="(max-width: 640px) 96vw, (max-width:1280px) 33vw, 384px"
-                        className="object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    </div>
-                    <div className="flex flex-1 flex-col justify-center min-w-0 pr-2">
-                      <h4 className="text-sm sm:text-base font-semibold text-primary truncate group-hover:text-rose-400 transition-colors" title={video.title}>
-                        {video.title}
-                      </h4>
-                      <span className="mt-0.5 text-xs text-secondry font-medium">
-                        {video.date || "Noll Studio"}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={(event) => openDownloadModal(event, video.id)}
-                        className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-card1/20 px-3 text-secondry hover:bg-blue-600 hover:text-white transition-all cursor-pointer"
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {videos.map((video) => (
+                    <article key={video.id} className="overflow-hidden rounded-xl border border-white/10 bg-white/10 shadow-sm">
+                      <video
+                        className="aspect-video w-full bg-black object-contain"
+                        controls
+                        playsInline
+                        preload="metadata"
+                        poster={video.thumbnail}
+                        aria-label={video.title}
                       >
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.5-9H13V5.5h-2V11H8.5l3.5 3.5 3.5-3.5z" />
-                        </svg>
-                        <span className="hidden text-xs font-semibold sm:inline">Download</span>
-                      </button>
-                    </div>
-                  </div>
-                ))
+                        <source
+                          src={video.fileUrl}
+                          type={video.fileUrl?.toLowerCase().endsWith(".webm") ? "video/webm" : "video/mp4"}
+                        />
+                      </video>
+                      <div className="p-3">
+                        <h4 className="truncate text-sm font-semibold text-primary" title={video.title}>
+                          {video.title}
+                        </h4>
+                        <p className="mt-1 text-xs text-secondry">{video.date || "Noll Studio"}</p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
               )}
             </div>
           </div>
         </div>
       </div>
 
-      <DownloadModal
-        open={Boolean(activeDownloadVideoId)}
-        videoId={activeDownloadVideoId}
-        position={downloadPosition}
-        anchor={downloadAnchor}
-        onClose={closeDownloadModal}
-      />
     </main>
   );
 };

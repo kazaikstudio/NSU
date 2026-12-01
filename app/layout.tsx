@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import type { CSSProperties } from "react";
 import "./globals.css";
 import ClientRequestCache from "@/components/ClientRequestCache";
 import AudioPlayer from "@/components/AudioPlayer";
+
+const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "");
 
 export const metadata: Metadata = {
   title: "Noll Studios - NSU | Creative Studio",
@@ -10,7 +13,7 @@ export const metadata: Metadata = {
     "Noll Studios (NSU) official home page.",
   metadataBase: new URL("https://nollstudios.org"),
   icons: {
-    icon: [{ url: "/NollPage-v3.svg", type: "image/svg+xml" }],
+    icon: [{ url: `${basePath}/NollPage-v3.svg`, type: "image/svg+xml" }],
   },
   openGraph: {
     title: "Noll Studios - NSU | Creative Studio",
@@ -28,7 +31,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+    <html
+      lang="en"
+      className="h-full antialiased"
+      style={{
+        "--nsu-light-background": `url("${basePath}/bg/light.jpeg")`,
+        "--nsu-dark-background": `url("${basePath}/bg/dark.jpeg")`,
+      } as CSSProperties}
+      suppressHydrationWarning
+    >
       <head>
         <Script
           id="theme-script"

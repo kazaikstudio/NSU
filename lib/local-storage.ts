@@ -12,6 +12,18 @@ export type LocalUploadFolder = 'Pic' | 'Audios' | 'videos';
 
 export const localUploadFolders: LocalUploadFolder[] = ['Pic', 'Audios', 'videos'];
 
+const extensionByMimeType: Record<string, string> = {
+  'audio/aac': '.aac',
+  'audio/flac': '.flac',
+  'audio/mp4': '.m4a',
+  'audio/mpeg': '.mp3',
+  'audio/ogg': '.ogg',
+  'audio/wav': '.wav',
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'video/webm': '.webm',
+};
+
 function sanitizeLocalFileName(name: string) {
   return name
     .replace(/\\/g, '-')
@@ -87,7 +99,7 @@ export async function saveFileLocally(upload: LocalUpload) {
   const uploadDir = path.join(getLocalUploadsDir(), folder);
   await fs.mkdir(uploadDir, { recursive: true });
 
-  const extension = path.extname(upload.name) || '';
+  const extension = path.extname(upload.name) || extensionByMimeType[upload.mimeType.toLowerCase()] || '';
   const baseName = sanitizeLocalFileName(path.basename(upload.name, extension));
   const fileName = `${Date.now()}-${randomUUID().slice(0, 8)}-${baseName}${extension}`;
   const filePath = path.join(uploadDir, fileName);

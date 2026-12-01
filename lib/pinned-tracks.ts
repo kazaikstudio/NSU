@@ -38,6 +38,16 @@ function applyPinnedTrackFileUrls(fileUrls: string[]): void {
   emitPinnedTracksChange();
 }
 
+function savePinnedTrackFileUrls(fileUrls: string[]): void {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.localStorage.setItem(PINNED_TRACKS_STORAGE_KEY, JSON.stringify(fileUrls));
+  } catch (error) {
+    console.error('Unable to save pinned tracks in browser storage.', error);
+  }
+}
+
 let pinnedLoadPromise: Promise<void> | null = null;
 
 export async function loadPinnedTracks(): Promise<void> {
@@ -55,26 +65,54 @@ export async function loadPinnedTracks(): Promise<void> {
               const parsed = JSON.parse(stored);
               if (Array.isArray(parsed)) {
                 pinnedTracksLoaded = true;
-                applyPinnedTrackFileUrls(parsed as string[]);
+                applyPinnedTrackFileUrls(parsed.filter((url): url is string => typeof url === 'string'));
                 return;
               }
             }
-          } catch {
-            // ignore parse errors
+          } catch (error) {
+            console.error('Unable to read pinned tracks from browser storage.', error);
           }
         }
+
+        const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, '');
+        const response = await fetch(`${basePath}/db/artist_media.json`, { cache: 'no-store' });
+        if (!response.ok) {
+          throw new Error(`Unable to load pinned tracks from static data (${response.status}).`);
+        }
+        const data = (await response.json()) as { rows?: unknown };
+        const rows = Array.isArray(data.rows) ? data.rows : [];
+        const fileUrls = rows
+          .filter((row): row is { kind: string; pinned: boolean; file_url: string } =>
+            Boolean(row) &&
+            typeof row === 'object' &&
+            (row as Record<string, unknown>).kind === 'track' &&
+            (row as Record<string, unknown>).pinned === true &&
+            typeof (row as Record<string, unknown>).file_url === 'string',
+          )
+          .map((row) => {
+            const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, '');
+            return basePath && row.file_url.startsWith('/') && !row.file_url.startsWith(`${basePath}/`)
+              ? `${basePath}${row.file_url}`
+              : row.file_url;
+          });
         pinnedTracksLoaded = true;
+        applyPinnedTrackFileUrls(fileUrls);
+        savePinnedTrackFileUrls(fileUrls);
         return;
       }
       const response = await fetch('/api/pinned-tracks', { cache: 'no-store' });
-      if (!response.ok) return;
+      if (!response.ok) {
+        throw new Error(`Unable to load pinned tracks (${response.status}).`);
+      }
       const data = (await response.json()) as { fileUrls?: unknown };
       if (Array.isArray(data.fileUrls)) {
         pinnedTracksLoaded = true;
-        applyPinnedTrackFileUrls(data.fileUrls as string[]);
+        const fileUrls = data.fileUrls.filter((url): url is string => typeof url === 'string');
+        applyPinnedTrackFileUrls(fileUrls);
+        savePinnedTrackFileUrls(fileUrls);
       }
-    } catch {
-      // Keep whatever is in memory when the network is unavailable.
+    } catch (error) {
+      console.error('Unable to load pinned tracks.', error);
     } finally {
       pinnedLoadPromise = null;
     }
@@ -84,14 +122,9 @@ export async function loadPinnedTracks(): Promise<void> {
 }
 
 async function persistPinnedTrackFileUrls(fileUrls: string[]): Promise<void> {
+  savePinnedTrackFileUrls(fileUrls);
+
   if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(PINNED_TRACKS_STORAGE_KEY, JSON.stringify(fileUrls));
-      } catch {
-        // ignore storage errors
-      }
-    }
     pinnedTracksLoaded = true;
     return;
   }
@@ -102,11 +135,11 @@ async function persistPinnedTrackFileUrls(fileUrls: string[]): Promise<void> {
       body: JSON.stringify({ fileUrls }),
       cache: 'no-store',
     });
-    if (response.ok) {
-      await loadPinnedTracks();
+    if (!response.ok) {
+      throw new Error(`Unable to save pinned tracks (${response.status}).`);
     }
-  } catch {
-    // Local state stays authoritative even if persisting fails.
+  } catch (error) {
+    console.error('Unable to save pinned tracks to the server.', error);
   }
 }
 
