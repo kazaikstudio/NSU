@@ -37,14 +37,14 @@ const patches = [
     file: "app/(root)/artist/[id]/layout.tsx",
     replacements: [
       ["export const dynamicParams = true;", "export const dynamicParams = false;"],
-      ["return [];", 'return [{ id: "preview" }];'],
+      ["return [];", 'return (() => { try { const { readFileSync, existsSync } = require("node:fs"); const { join } = require("node:path"); const p = join(process.cwd(), "db", "artists.json"); if (!existsSync(p)) return [{ id: "preview" }]; const data = JSON.parse(readFileSync(p, "utf8")); const rows = Array.isArray(data?.rows) ? data.rows : []; const ids = rows.map((r: any) => r && r.id).filter(Boolean); const params = ids.map((id: string) => ({ id })); if (!params.some((p: any) => p.id === "preview")) params.push({ id: "preview" }); return params.length ? params : [{ id: "preview" }]; } catch { return [{ id: "preview" }]; } })();'],
     ],
   },
   {
     file: "app/dashboard/artist/[id]/layout.tsx",
     replacements: [
       ["export const dynamicParams = true;", "export const dynamicParams = false;"],
-      ["return [];", 'return [{ id: "preview" }];'],
+      ["return [];", 'return (() => { try { const { readFileSync, existsSync } = require("node:fs"); const { join } = require("node:path"); const p = join(process.cwd(), "db", "artists.json"); if (!existsSync(p)) return [{ id: "preview" }]; const data = JSON.parse(readFileSync(p, "utf8")); const rows = Array.isArray(data?.rows) ? data.rows : []; const ids = rows.map((r: any) => r && r.id).filter(Boolean); const params = ids.map((id: string) => ({ id })); if (!params.some((p: any) => p.id === "preview")) params.push({ id: "preview" }); return params.length ? params : [{ id: "preview" }]; } catch { return [{ id: "preview" }]; } })();'],
     ],
   },
   {
@@ -75,6 +75,7 @@ if (process.argv.includes("--restore")) {
   }
 
   rmSync(join(root, staticDbDir), { recursive: true, force: true });
+  rmSync(join(root, "public", "api", "uploads"), { recursive: true, force: true });
 
   for (const { file } of patches) {
     const from = backupFilePath(file);
@@ -113,6 +114,14 @@ if (process.argv.includes("--restore")) {
     rmSync(dbTarget, { recursive: true, force: true });
     cpSync(dbSource, dbTarget, { recursive: true });
     console.log(`Copied database files to ${staticDbDir}`);
+  }
+
+  const storageSource = join(root, "Storage");
+  const storageTarget = join(root, "public", "api", "uploads");
+  if (existsSync(storageSource)) {
+    rmSync(storageTarget, { recursive: true, force: true });
+    cpSync(storageSource, storageTarget, { recursive: true });
+    console.log(`Copied uploads to public/api/uploads`);
   }
 
   console.log(`Prepared static export by excluding: ${excluded.join(", ")}`);
