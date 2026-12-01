@@ -1,3 +1,36 @@
 {
-  "rows": []
+  "rows": [
+    {
+      "id": 1,
+      "action": "created",
+      "entity_type": "artist",
+      "entity_id": "artist-row-1796123797089-0zeafo",
+      "description": "Created artist Ozobic",
+      "created_at": "2026-12-01T11:16:37.102Z"
+    },
+    {
+      "id": 2,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796123930364-8bwrko",
+      "description": "Replaced banner file OZOBIC (1).jpeg for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-01T11:18:50.400Z"
+    },
+    {
+      "id": 3,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796123962788-uvdl7j",
+      "description": "Uploaded track file Atiak Noll Music By Ozobic Messo Feat. Tasha.mp3 for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-01T11:19:22.822Z"
+    },
+    {
+      "id": 4,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796124126912-ofzbys",
+      "description": "Replaced profile file ozobic.jpeg for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-01T11:22:06.951Z"
+    }
+  ]
 }

@@ -10,7 +10,7 @@
       "followers": 0,
       "featured_track": "",
       "monthly_listeners": 0,
-      "banner_url": null,
+      "banner_url": "/api/uploads/Pic/1796123674513-101c3d62-SUZZY-BOY.jpeg",
       "profile_url": "/api/uploads/Pic/1796060085279-3b75a19e-IMG-20261114-WA0038.jpg",
       "artist_id": "artist-1796059133400-uw9x4r",
       "email": null,
@@ -18,6 +18,25 @@
       "total_plays": 0,
       "created_at": "2026-11-30T17:18:53.409Z",
       "updated_at": "2026-11-30T17:18:53.409Z"
+    },
+    {
+      "id": "artist-row-1796123797089-0zeafo",
+      "name": "Ozobic",
+      "genre": "AfroDancehall",
+      "tracks_count": 0,
+      "status": "Active",
+      "bio": "",
+      "followers": 0,
+      "featured_track": "",
+      "monthly_listeners": 0,
+      "banner_url": "/api/uploads/Pic/1796123930362-aee16342-OZOBIC-1.jpeg",
+      "profile_url": "/api/uploads/Pic/1796124126910-28ddf4a5-ozobic.jpeg",
+      "artist_id": "artist-1796123797089-qgc5i2",
+      "email": null,
+      "total_downloads": 0,
+      "total_plays": 0,
+      "created_at": "2026-12-01T11:16:37.092Z",
+      "updated_at": "2026-12-01T11:16:37.092Z"
     }
   ]
 }
