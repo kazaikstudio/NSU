@@ -315,6 +315,7 @@ const schemaBatches: string[] = [
       drive_file_id TEXT,
       thumbnail_url TEXT,
       thumbnail_drive_file_id TEXT,
+      homepage_category TEXT,
       source TEXT NOT NULL DEFAULT 'talk-show',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
@@ -355,7 +356,8 @@ const schemaBatches: string[] = [
     ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'talk-show',
     ADD COLUMN IF NOT EXISTS thumbnail_url TEXT,
     ADD COLUMN IF NOT EXISTS drive_file_id TEXT,
-    ADD COLUMN IF NOT EXISTS thumbnail_drive_file_id TEXT;
+    ADD COLUMN IF NOT EXISTS thumbnail_drive_file_id TEXT,
+    ADD COLUMN IF NOT EXISTS homepage_category TEXT;
   `,
   `
     ALTER TABLE members

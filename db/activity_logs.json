@@ -31,6 +31,14 @@
       "entity_id": "storage-1796149440087-obg66w",
       "description": "Added storage record Sonny Erick",
       "created_at": "2026-12-01T18:24:00.105Z"
+    },
+    {
+      "id": 5,
+      "action": "created",
+      "entity_type": "storage_item",
+      "entity_id": "storage-1796155041340-w9r0ex",
+      "description": "Added storage record Steady bee",
+      "created_at": "2026-12-01T19:57:21.399Z"
     }
   ]
 }

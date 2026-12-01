@@ -89,6 +89,7 @@
         "drive_file_id": { "type": "TEXT" },
         "thumbnail_url": { "type": "TEXT" },
         "thumbnail_drive_file_id": { "type": "TEXT" },
+        "homepage_category": { "type": "TEXT" },
         "source": { "type": "TEXT", "notNull": true, "default": "talk-show" },
         "created_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
       }

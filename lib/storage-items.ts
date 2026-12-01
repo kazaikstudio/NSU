@@ -1,3 +1,5 @@
+export type HomepageMediaCategory = 'official-videos' | 'hot-comedies';
+
 export interface StorageItemLike {
   id: string;
   title: string;
@@ -5,6 +7,8 @@ export interface StorageItemLike {
   file_url?: string;
   fileUrl?: string;
   thumbnail_url?: string;
+  homepage_category?: HomepageMediaCategory | null;
+  source?: string;
   created_at?: string;
   createdAt?: string;
 }
@@ -13,24 +17,37 @@ type StorageItemClassification = {
   type?: string;
   file_url?: string;
   fileUrl?: string;
+  homepage_category?: HomepageMediaCategory | null;
 };
 
 function getStorageItemUrl(item: StorageItemClassification) {
   return (item.file_url || item.fileUrl || '').toLowerCase().split(/[?#]/, 1)[0];
 }
 
-export function isImageStorageItem(item: StorageItemClassification) {
+function getStorageItemMediaType(item: StorageItemClassification) {
   const fileUrl = getStorageItemUrl(item);
-  return item.type?.toLowerCase() === 'image' ||
-    fileUrl.includes('/pic/') ||
-    /\.(avif|gif|jpe?g|png|webp)$/.test(fileUrl);
+  if (fileUrl.includes('/pic/')) return 'image';
+  if (fileUrl.includes('/videos/')) return 'video';
+  if (/\.(avif|gif|jpe?g|png|webp)$/.test(fileUrl)) return 'image';
+  if (/\.(mp4|webm|mov|avi|mkv)$/.test(fileUrl)) return 'video';
+  return null;
+}
+
+export function isImageStorageItem(item: StorageItemClassification) {
+  const mediaType = getStorageItemMediaType(item);
+  return mediaType === 'image' || (mediaType === null && item.type?.toLowerCase() === 'image');
 }
 
 export function isVideoStorageItem(item: StorageItemClassification) {
-  const fileUrl = getStorageItemUrl(item);
-  return item.type?.toLowerCase() === 'video' ||
-    fileUrl.includes('/videos/') ||
-    /\.(mp4|webm|mov|avi|mkv)$/.test(fileUrl);
+  const mediaType = getStorageItemMediaType(item);
+  return mediaType === 'video' || (mediaType === null && item.type?.toLowerCase() === 'video');
+}
+
+export function getStorageHomepageCategory(item: StorageItemClassification): HomepageMediaCategory {
+  if (item.homepage_category === 'official-videos' || item.homepage_category === 'hot-comedies') {
+    return item.homepage_category;
+  }
+  return isVideoStorageItem(item) ? 'official-videos' : 'hot-comedies';
 }
 
 export const inMemoryStorageItems: StorageItemLike[] = [];

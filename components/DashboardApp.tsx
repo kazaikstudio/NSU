@@ -6,7 +6,11 @@ import Image from 'next/image';
 import { LayoutDashboard, Users, HardDrive, LogOut, Video, Image as ImageIcon } from 'lucide-react';
 import { clampUploadProgress, formatUploadStatusMessage } from '@/lib/talk-show-upload';
 import { getStoredThumbnailUrl } from '@/lib/media-url';
-import { isImageStorageItem } from '@/lib/storage-items';
+import {
+  getStorageHomepageCategory,
+  isImageStorageItem,
+  type HomepageMediaCategory,
+} from '@/lib/storage-items';
 import { invalidateClientCachedData } from '@/lib/client-cache';
 import { extractAudioCoverArt } from '@/lib/audio-cover';
 import { getArtistStatusStyle } from '@/lib/artist-status';
@@ -44,6 +48,11 @@ interface StorageItem {
   file_url: string;
   created_at: string;
   thumbnail_url?: string | null;
+  homepage_category?: HomepageMediaCategory | null;
+}
+
+function isVideoUpload(file: File) {
+  return file.type.toLowerCase().startsWith('video/') || /\.(mp4|webm|mov|avi|mkv)$/i.test(file.name);
 }
 
 function getStorageThumbnailUrl(fileUrl: string, thumbnailUrl?: string | null) {
@@ -141,14 +150,17 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   const [artistCreateProgress, setArtistCreateProgress] = useState(0);
 
   const [storageItems, setStorageItems] = useState<StorageItem[]>(() => dashboardDataCache?.storageItems ?? []);
+  const videoLibraryItems = storageItems.filter((item) => !isImageStorageItem(item));
   const [totalUploads, setTotalUploads] = useState(() => dashboardDataCache?.totalUploads ?? 0);
   const [driveStorage, setDriveStorage] = useState<DriveStorage | null>(() => dashboardDataCache?.driveStorage ?? null);
   const [driveStorageError, setDriveStorageError] = useState(() => dashboardDataCache?.driveStorageError ?? '');
   const [driveStorageEntries, setDriveStorageEntries] = useState<Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>>(() => dashboardDataCache?.driveStorageEntries ?? []);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadType, setUploadType] = useState('music');
+  const [selectedVideoCategory, setSelectedVideoCategory] = useState<HomepageMediaCategory>('official-videos');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [isPictureDragOver, setIsPictureDragOver] = useState(false);
   const [editingStorageItemId, setEditingStorageItemId] = useState<string | null>(null);
   const [editingStorageTitle, setEditingStorageTitle] = useState('');
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -313,6 +325,44 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     downloadRegions,
   ]);
 
+  useEffect(() => {
+    if (activePage !== 'storage' || process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
+
+    let cancelled = false;
+    const refreshStorageUsage = async () => {
+      try {
+        const response = await fetch('/api/dashboard/storage', { cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to refresh storage usage');
+        if (cancelled) return;
+
+        const nextDriveStorage = data.driveStorage || null;
+        const nextDriveStorageError = data.driveStorageError || '';
+        const nextDriveStorageEntries = data.driveStorageEntries || [];
+        setDriveStorage(nextDriveStorage);
+        setDriveStorageError(nextDriveStorageError);
+        setDriveStorageEntries(nextDriveStorageEntries);
+        if (dashboardDataCache) {
+          dashboardDataCache = {
+            ...dashboardDataCache,
+            driveStorage: nextDriveStorage,
+            driveStorageError: nextDriveStorageError,
+            driveStorageEntries: nextDriveStorageEntries,
+          };
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setDriveStorageError(error instanceof Error ? error.message : 'Unable to refresh storage usage');
+        }
+      }
+    };
+
+    void refreshStorageUsage();
+    return () => {
+      cancelled = true;
+    };
+  }, [activePage]);
+
   const handleOpenEditMember = useCallback((member: Member) => {
     setEditingMember(member);
     setIsMemberModalOpen(true);
@@ -459,7 +509,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   }, [members, memberCategoryFilter]);
 
   const generateVideoThumbnail = useCallback(async (file: File) => {
-    if (!file.type.startsWith('video/')) return null;
+    if (!isVideoUpload(file)) return null;
 
     const objectUrl = URL.createObjectURL(file);
     try {
@@ -536,7 +586,25 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     }
   }, []);
 
-  const submitUpload = useCallback(async (fileToUpload: File | null, titleToUse = uploadTitle, typeToUse = uploadType) => {
+  const handlePictureFileSelection = useCallback((file: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setUploadFile(null);
+      setUploadMessage('Please choose an image file.');
+      return;
+    }
+
+    setUploadFile(file);
+    setUploadMessage('');
+    setUploadTitle((current) => current.trim() || file.name.replace(/\.[^/.]+$/, ''));
+  }, []);
+
+  const submitUpload = useCallback(async (
+    fileToUpload: File | null,
+    titleToUse = uploadTitle,
+    typeToUse = uploadType,
+    homepageCategory?: HomepageMediaCategory,
+  ) => {
     if (!titleToUse.trim() || !fileToUpload) {
       setUploadMessage('Please provide a title and select a file.');
       return;
@@ -549,7 +617,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
 
     setUploading(true);
     setUploadProgress(0);
-    setUploadMessage(fileToUpload.type.startsWith('video/') ? 'Generating video thumbnail…' : 'Uploading file…');
+    setUploadMessage(isVideoUpload(fileToUpload) ? 'Generating video thumbnail…' : 'Uploading file…');
 
     try {
       const formData = new FormData();
@@ -557,7 +625,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       formData.append('type', typeToUse);
       formData.append('file', fileToUpload as File);
       formData.append('source', 'talk-show');
-      const generatedThumbnail = fileToUpload.type.startsWith('video/') || typeToUse === 'video'
+      if (homepageCategory) formData.append('homepageCategory', homepageCategory);
+      const generatedThumbnail = isVideoUpload(fileToUpload)
         ? await generateVideoThumbnail(fileToUpload)
         : fileToUpload.type.startsWith('audio/')
           ? await extractAudioCoverArt(fileToUpload).then((cover) => cover ? new File([cover.blob], cover.name, { type: cover.blob.type }) : null)
@@ -656,7 +725,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       const response = await fetch(`/api/dashboard/storage/${id}`, { method: 'DELETE' });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.error || 'Unable to delete Talk Show upload');
+        throw new Error(data.error || 'Unable to delete upload');
       }
 
       setStorageItems((prev) => prev.filter((item) => item.id !== id));
@@ -665,9 +734,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         setEditingStorageItemId(null);
         setEditingStorageTitle('');
       }
-      setUploadMessage('Talk Show upload removed.');
+      setUploadMessage('Upload removed.');
     } catch (error) {
-      setUploadMessage(error instanceof Error ? error.message : 'Unable to delete Talk Show upload.');
+      setUploadMessage(error instanceof Error ? error.message : 'Unable to delete upload.');
     }
   }, [editingStorageItemId]);
 
@@ -710,13 +779,13 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       }
 
       const response = await fetch(`/api/dashboard/storage/${id}`, {
-        method: 'PATCH',
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: editingStorageTitle }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.error || 'Unable to update Talk Show upload');
+        throw new Error(data.error || 'Unable to update upload');
       }
 
       setStorageItems((prev) =>
@@ -725,9 +794,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       invalidateClientCachedData('home:uploads');
       setEditingStorageItemId(null);
       setEditingStorageTitle('');
-      setUploadMessage('Talk Show upload updated successfully.');
+      setUploadMessage('Upload updated successfully.');
     } catch (error) {
-      setUploadMessage(error instanceof Error ? error.message : 'Unable to update Talk Show upload.');
+      setUploadMessage(error instanceof Error ? error.message : 'Unable to update upload.');
     }
   }, [editingStorageTitle]);
 
@@ -1139,13 +1208,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                 </p>
 
                 <form
-                  className="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
+                  className="mt-5"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (uploadFile && !uploadFile.type.startsWith('image/')) {
-                      setUploadMessage('Please choose an image file.');
-                      return;
-                    }
                     void submitUpload(
                       uploadFile,
                       uploadTitle.trim() || uploadFile?.name.replace(/\.[^/.]+$/, '') || '',
@@ -1153,38 +1218,70 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     );
                   }}
                 >
-                  <input
-                    type="text"
-                    value={uploadTitle}
-                    onChange={(event) => setUploadTitle(event.target.value)}
-                    placeholder="Image title"
-                    aria-label="Image title"
-                    className={`rounded-xl border px-4 py-2.5 text-sm outline-none focus:border-indigo-500 ${
-                      isDarkMode ? 'border-slate-800 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
-                    }`}
-                  />
-                  <input
-                    type="file"
-                    accept="image/*"
-                    aria-label="Choose image to upload"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0] || null;
-                      setUploadFile(file);
-                      if (file && !uploadTitle.trim()) {
-                        setUploadTitle(file.name.replace(/\.[^/.]+$/, ''));
-                      }
+                  <label
+                    htmlFor="picture-upload-input"
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      setIsPictureDragOver(true);
                     }}
-                    className={`rounded-xl border px-3 py-2 text-sm ${
-                      isDarkMode ? 'border-slate-800 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
+                    onDragLeave={() => setIsPictureDragOver(false)}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      setIsPictureDragOver(false);
+                      handlePictureFileSelection(event.dataTransfer.files[0] || null);
+                    }}
+                    className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
+                      isPictureDragOver
+                        ? 'border-indigo-500 bg-indigo-500/10'
+                        : isDarkMode
+                          ? 'border-slate-700 bg-slate-950/40 hover:border-indigo-500 hover:bg-slate-900/60'
+                          : 'border-slate-300 bg-slate-50 hover:border-indigo-500 hover:bg-indigo-50/50'
                     }`}
-                  />
-                  <button
-                    type="submit"
-                    disabled={uploading}
-                    className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {uploading ? 'Uploading…' : 'Upload image'}
-                  </button>
+                    <input
+                      id="picture-upload-input"
+                      type="file"
+                      accept="image/*"
+                      aria-label="Choose a picture to upload"
+                      onChange={(event) => {
+                        handlePictureFileSelection(event.currentTarget.files?.[0] || null);
+                        event.currentTarget.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                    <ImageIcon className={`mb-2 h-8 w-8 ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`} aria-hidden="true" />
+                    <span className={`text-sm font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                      Drag &amp; drop photo/picture files here or click to choose a file to upload to storage
+                    </span>
+                    <span className="mt-1 text-xs text-slate-500">Image files only</span>
+                    {uploadFile?.type.startsWith('image/') && (
+                      <span className={`mt-3 max-w-full truncate rounded-lg px-3 py-1 text-xs font-medium ${
+                        isDarkMode ? 'bg-indigo-500/10 text-indigo-300' : 'bg-indigo-50 text-indigo-700'
+                      }`}>
+                        Selected: {uploadFile.name}
+                      </span>
+                    )}
+                  </label>
+
+                  <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
+                    <input
+                      type="text"
+                      value={uploadTitle}
+                      onChange={(event) => setUploadTitle(event.target.value)}
+                      placeholder="Image title"
+                      aria-label="Image title"
+                      className={`rounded-xl border px-4 py-2.5 text-sm outline-none focus:border-indigo-500 ${
+                        isDarkMode ? 'border-slate-800 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
+                      }`}
+                    />
+                    <button
+                      type="submit"
+                      disabled={uploading || !uploadFile}
+                      className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {uploading ? 'Uploading…' : 'Upload image'}
+                    </button>
+                  </div>
                 </form>
 
                 {(uploading || uploadProgress > 0) && (
@@ -1207,7 +1304,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       These images and their details appear on the public Pictures page.
                     </p>
                   </div>
-                  <span className="text-xs text-slate-500">{storageItems.filter(isImageStorageItem).length} image(s)</span>
+                  <span className="rounded-full bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-400">
+                    Uploaded count: {storageItems.filter(isImageStorageItem).length}
+                  </span>
                 </div>
 
                 {storageItems.filter(isImageStorageItem).length === 0 ? (
@@ -1215,13 +1314,13 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     No images uploaded yet.
                   </p>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-3">
                     {storageItems.filter(isImageStorageItem).map((item) => (
-                      <article key={item.id} className={`overflow-hidden rounded-xl border ${isDarkMode ? 'border-slate-800 bg-slate-950/50' : 'border-slate-200 bg-white'}`}>
-                        <div className="relative aspect-4/3 bg-slate-950">
-                          <Image src={item.file_url} alt={item.title} fill unoptimized className="object-cover" />
+                      <article key={item.id} className={`flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center ${isDarkMode ? 'border-slate-800 bg-slate-950/50' : 'border-slate-200 bg-white'}`}>
+                        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-950">
+                          <Image src={item.file_url} alt={item.title} fill unoptimized sizes="64px" className="object-cover" />
                         </div>
-                        <div className="space-y-3 p-3">
+                        <div className="min-w-0 flex-1">
                           {editingStorageItemId === item.id ? (
                             <input
                               value={editingStorageTitle}
@@ -1237,7 +1336,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                               </p>
                             </div>
                           )}
-                          <div className="flex items-center justify-end gap-2">
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0">
                             {editingStorageItemId === item.id ? (
                               <>
                                 <button
@@ -1278,7 +1378,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                               Delete
                             </button>
                           </div>
-                        </div>
                       </article>
                     ))}
                   </div>
@@ -1303,16 +1402,16 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
                     </span>
-                    <span className="text-xs font-semibold text-indigo-400">{storageItems.length} Active Streams</span>
+                    <span className="text-xs font-semibold text-indigo-400">{videoLibraryItems.length} Active Streams</span>
                   </div>
                 </div>
               </div>
 
               {/* Upload Section */}
               <div className={`rounded-2xl border p-6 backdrop-blur-xl transition-all duration-300 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85 shadow-xl shadow-black/30' : 'border-slate-200/80 bg-white/85 shadow-lg shadow-slate-200/50'}`}>
-                <h3 className="text-base font-bold tracking-tight">Talk Show Uploads</h3>
+                <h3 className="text-base font-bold tracking-tight">Homepage media uploads</h3>
                 <p className={`mt-1 text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Drag & drop video files here or click to choose a file to upload to storage.
+                  Choose whether this upload should appear under Official Videos or Hot Comedies.
                 </p>
 
                 <form
@@ -1321,12 +1420,38 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     if (editingStorageItemId) {
                       void handleUpdateStorageItem(editingStorageItemId);
                     } else if (uploadFile) {
-                      const mediaType = uploadFile.type.startsWith('video/') ? 'video' : 'music';
-                      void submitUpload(uploadFile, uploadTitle.trim() || uploadFile.name.replace(/\.[^/.]+$/, ""), mediaType);
+                      const mediaType = isVideoUpload(uploadFile) ? 'video' : 'music';
+                      void submitUpload(
+                        uploadFile,
+                        uploadTitle.trim() || uploadFile.name.replace(/\.[^/.]+$/, ""),
+                        mediaType,
+                        selectedVideoCategory,
+                      );
                     }
                   }}
                   className="mt-5"
                 >
+                  <label className="mb-4 block max-w-sm">
+                    <span className={`mb-1.5 block text-sm font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                      Homepage tab
+                    </span>
+                    <select
+                      value={selectedVideoCategory}
+                      onChange={(event) => {
+                        const category = event.currentTarget.value;
+                        if (category === 'official-videos' || category === 'hot-comedies') {
+                          setSelectedVideoCategory(category);
+                        }
+                      }}
+                      className={`w-full rounded-xl border px-4 py-2.5 text-sm outline-none focus:border-indigo-500 ${
+                        isDarkMode ? 'border-slate-800 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
+                      }`}
+                    >
+                      <option value="official-videos">Official Videos</option>
+                      <option value="hot-comedies">Hot Comedies</option>
+                    </select>
+                  </label>
+
                   {/* Drag and Drop Area */}
                   <div
                     onDragOver={(e) => {
@@ -1420,7 +1545,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       disabled={uploading || (!uploadFile && !editingStorageItemId)}
                       className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all duration-200 hover:bg-indigo-500 hover:shadow-indigo-500/40 active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
                     >
-                      {uploading ? 'Uploading…' : editingStorageItemId ? 'Update Title' : 'Upload to Talk Show'}
+                      {uploading ? 'Uploading…' : editingStorageItemId ? 'Update Title' : 'Upload media'}
                     </button>
                   </div>
 
@@ -1463,24 +1588,24 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                 <div className={`mt-8 rounded-2xl border p-5 ${isDarkMode ? 'border-slate-800/70 bg-slate-950/40' : 'border-slate-200 bg-slate-50/50'}`}>
                   <div className="mb-4 flex items-center justify-between">
                     <div>
-                      <h4 className="text-sm font-bold tracking-tight">Talk Show Uploads Catalog</h4>
+                      <h4 className="text-sm font-bold tracking-tight">Homepage media catalog</h4>
                       <p className={`mt-0.5 text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                         Manage and edit details of uploaded items.
                       </p>
                     </div>
                     <span className="rounded-xl bg-indigo-500/10 border border-indigo-500/20 px-3 py-1 text-xs font-bold text-indigo-400 shadow-sm">
-                      {storageItems.length} items
+                      {videoLibraryItems.length} items
                     </span>
                   </div>
 
                   <div className="space-y-3">
-                    {storageItems.length === 0 ? (
+                    {videoLibraryItems.length === 0 ? (
                       <div className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${
                         isDarkMode ? 'border-slate-800 text-slate-500 bg-slate-900/20' : 'border-slate-300 text-slate-500 bg-white/50'
                       }`}>
-                        No Talk Show uploads yet. Upload your first file above.
+                        No homepage media uploaded yet. Upload your first file above.
                       </div>
-                    ) : storageItems.map((item) => {
+                    ) : videoLibraryItems.map((item) => {
                       const thumbnailUrl = getStorageThumbnailUrl(item.file_url, item.thumbnail_url);
 
                       return (
@@ -1525,6 +1650,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                           <div className="flex items-center gap-2">
                             <span className="shrink-0 rounded-md bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-400">
                               {item.type}
+                            </span>
+                            <span className="shrink-0 rounded-md bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-400">
+                              {getStorageHomepageCategory(item) === 'official-videos' ? 'Official Videos' : 'Hot Comedies'}
                             </span>
                             {editingStorageItemId === item.id ? (
                               <input
@@ -1621,9 +1749,25 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     <svg className="h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M4 7v10c0 2.21 3.58 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.58 4 8 4s8-1.79 8-4M4 7c0-2.21 3.58-4 8-4s8 1.79 8-4m0 5c0 2.21-3.58 4-8 4s-8-1.79-8-4" />
                     </svg>
-                    <span className="text-xs font-semibold text-indigo-400">Live Quota</span>
+                    <span className="text-xs font-semibold text-indigo-400">Live Usage</span>
                   </div>
                 </div>
+
+                {driveStorage && (
+                  <div className={`mt-6 flex flex-col gap-2 rounded-xl border p-5 sm:flex-row sm:items-end sm:justify-between ${isDarkMode ? 'border-indigo-500/20 bg-indigo-500/5' : 'border-indigo-200 bg-indigo-50/60'}`}>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Total uploaded storage</p>
+                      <p className="mt-1 text-3xl font-bold tracking-tight">{formatBytes(driveStorage.used)}</p>
+                    </div>
+                    <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Combined local uploads and configured storage
+                    </p>
+                  </div>
+                )}
+
+                {driveStorage && driveStorageError && (
+                  <p className="mt-3 text-sm text-rose-400" role="alert">{driveStorageError}</p>
+                )}
 
                 {driveStorageEntries && driveStorageEntries.length > 0 ? (
                   <div className="mt-6 space-y-4">

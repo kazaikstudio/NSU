@@ -120,6 +120,7 @@ export async function loadStaticDashboardData() {
     type: row.type,
     file_url: withBasePath(row.file_url),
     thumbnail_url: withBasePath(row.thumbnail_url),
+    homepage_category: row.homepage_category,
     source: row.source,
     created_at: row.created_at,
   }));

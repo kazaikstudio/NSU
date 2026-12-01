@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { saveFileLocally, deleteLocalUpload } from '@/lib/local-storage';
-import { deleteStoredObject, uploadToBucket } from '@/lib/railway-storage';
+import { deleteStoredObject } from '@/lib/railway-storage';
 import pool from '@/lib/db';
 
 export const runtime = 'nodejs';
@@ -18,6 +18,7 @@ async function ensureStorageTable() {
         source TEXT NOT NULL DEFAULT 'talk-show',
         thumbnail_url TEXT,
         thumbnail_drive_file_id TEXT,
+        homepage_category TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
@@ -25,6 +26,7 @@ async function ensureStorageTable() {
     await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS thumbnail_url TEXT`);
     await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS drive_file_id TEXT`);
     await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS thumbnail_drive_file_id TEXT`);
+    await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS homepage_category TEXT`);
   } finally {
     client.release();
   }
@@ -43,16 +45,17 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if (!title && !(thumbnail instanceof File)) return NextResponse.json({ error: 'Title or thumbnail is required' }, { status: 400 });
 
   let thumbnailUrl: string | undefined;
-  let thumbnailDriveFileId: string | null = null;
   if (thumbnail instanceof File) {
     if (!thumbnail.type.startsWith('image/')) return NextResponse.json({ error: 'Thumbnail must be an image' }, { status: 400 });
     try {
-      const storageFile = await uploadToBucket({ name: `thumbnail-${Date.now()}-${thumbnail.name}`, mimeType: thumbnail.type, bytes: await thumbnail.arrayBuffer() });
-      thumbnailUrl = storageFile.publicUrl;
-      thumbnailDriveFileId = storageFile.id;
-    } catch {
-      const localFile = await saveFileLocally({ name: thumbnail.name, mimeType: thumbnail.type, bytes: await thumbnail.arrayBuffer() });
+      const localFile = await saveFileLocally({
+        name: `thumbnail-${Date.now()}-${thumbnail.name}`,
+        mimeType: thumbnail.type,
+        bytes: await thumbnail.arrayBuffer(),
+      });
       thumbnailUrl = localFile.publicUrl;
+    } catch {
+      return NextResponse.json({ error: 'Unable to save thumbnail locally' }, { status: 500 });
     }
   }
 
@@ -66,8 +69,8 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       )
       : { rows: [] };
     const { rows } = await pool.query(
-      `UPDATE storage_items SET title = COALESCE(NULLIF($1, ''), title), thumbnail_url = COALESCE($2, thumbnail_url), thumbnail_drive_file_id = COALESCE($3, thumbnail_drive_file_id) WHERE id = $4 RETURNING id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", source, created_at AS "createdAt"`,
-      [title, thumbnailUrl || null, thumbnailDriveFileId, id]
+      `UPDATE storage_items SET title = COALESCE(NULLIF($1, ''), title), thumbnail_url = COALESCE($2, thumbnail_url), thumbnail_drive_file_id = CASE WHEN $3 THEN NULL ELSE thumbnail_drive_file_id END WHERE id = $4 RETURNING id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", source, created_at AS "createdAt"`,
+      [title, thumbnailUrl || null, thumbnail instanceof File, id]
     );
 
     if (rows.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });

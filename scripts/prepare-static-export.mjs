@@ -1,10 +1,12 @@
 import {
   cpSync,
+  readdirSync,
   existsSync,
   mkdirSync,
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -74,6 +76,29 @@ const uploadExtensionsByMimeType = {
   "video/quicktime": ".mov",
   "video/webm": ".webm",
 };
+
+function assertStorageFilesAreCheckedOut(storageSource) {
+  const pendingDirectories = [storageSource];
+  while (pendingDirectories.length > 0) {
+    const directory = pendingDirectories.pop();
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const filePath = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        pendingDirectories.push(filePath);
+        continue;
+      }
+      if (!entry.isFile() || statSync(filePath).size > 1024) continue;
+
+      const contents = readFileSync(filePath, "utf8");
+      if (contents.startsWith("version https://git-lfs.github.com/spec/v1")) {
+        const relativePath = filePath.slice(storageSource.length + 1).split(/[\\/]/).join("/");
+        throw new Error(
+          `Git LFS file "${relativePath}" was not downloaded. Enable Git LFS checkout before preparing the Pages export.`,
+        );
+      }
+    }
+  }
+}
 
 function prepareStaticUploadUrls(storageSource, storageTarget, dbTarget) {
   const extensions = new Map();
@@ -145,6 +170,9 @@ if (process.argv.includes("--restore")) {
   rmSync(backupDir, { recursive: true, force: true });
   console.log("Restored the full Next.js app.");
 } else {
+  const storageSource = join(root, "Storage");
+  if (existsSync(storageSource)) assertStorageFilesAreCheckedOut(storageSource);
+
   rmSync(backupDir, { recursive: true, force: true });
   mkdirSync(backupDir, { recursive: true });
 
@@ -177,7 +205,6 @@ if (process.argv.includes("--restore")) {
     console.log(`Copied database files to ${staticDbDir}`);
   }
 
-  const storageSource = join(root, "Storage");
   const storageTarget = join(root, "public", "api", "uploads");
   if (existsSync(storageSource)) {
     rmSync(storageTarget, { recursive: true, force: true });

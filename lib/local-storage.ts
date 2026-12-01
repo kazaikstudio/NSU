@@ -44,6 +44,49 @@ export function getLocalUploadsDir() {
   return configured || path.join(process.cwd(), 'Storage');
 }
 
+export async function getLocalUploadUsage(
+  directories = [getLocalUploadsDir(), path.join(process.cwd(), 'uploads')],
+) {
+  const visitedFiles = new Set<string>();
+  let files = 0;
+  let used = 0;
+
+  async function visitDirectory(directory: string): Promise<void> {
+    let entries;
+    try {
+      entries = await fs.readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw error;
+    }
+
+    for (const entry of entries) {
+      const filePath = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        await visitDirectory(filePath);
+      } else if (entry.isFile()) {
+        const resolvedFilePath = path.resolve(filePath);
+        if (visitedFiles.has(resolvedFilePath)) continue;
+        visitedFiles.add(resolvedFilePath);
+
+        try {
+          const stat = await fs.stat(filePath);
+          files += 1;
+          used += stat.size;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        }
+      }
+    }
+  }
+
+  for (const directory of new Set(directories.map((entry) => path.resolve(entry)))) {
+    await visitDirectory(directory);
+  }
+
+  return { files, used };
+}
+
 // Media is grouped by type so the files are easy to inspect on disk. Anything
 // that is not recognised as audio or video goes into Pic.
 export function resolveLocalUploadFolder(mimeType: string, name = ''): LocalUploadFolder {

@@ -1,10 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isImageStorageItem, isVideoStorageItem, updateStorageItemTitle } from './storage-items';
+import {
+  getStorageHomepageCategory,
+  isImageStorageItem,
+  isVideoStorageItem,
+  updateStorageItemTitle,
+} from './storage-items';
 
 test('media storage items are recognized from their folder even when their type is wrong', () => {
   assert.equal(isVideoStorageItem({ type: 'music', file_url: '/api/uploads/videos/clip' }), true);
   assert.equal(isImageStorageItem({ type: 'image', file_url: '/upload' }), true);
+});
+
+test('media folders take precedence over a conflicting storage type', () => {
+  assert.equal(isVideoStorageItem({ type: 'video', file_url: '/api/uploads/Pic/photo.jpg' }), false);
+  assert.equal(isImageStorageItem({ type: 'image', file_url: '/api/uploads/videos/clip.mp4' }), false);
+});
+
+test('homepage media category can override the inferred category', () => {
+  assert.equal(getStorageHomepageCategory({ type: 'video', file_url: '/api/uploads/videos/clip.mp4' }), 'official-videos');
+  assert.equal(
+    getStorageHomepageCategory({
+      type: 'video',
+      file_url: '/api/uploads/videos/clip.mp4',
+      homepage_category: 'hot-comedies',
+    }),
+    'hot-comedies',
+  );
 });
 
 test('updateStorageItemTitle updates the matching item and preserves others', () => {

@@ -7,7 +7,11 @@ import DockBar from "../../components/DockBar";
 import HotComediesRowList from "../../components/HotComediesRowList";
 import { getClientCachedData, hasClientCachedData } from "@/lib/client-cache";
 import { getStoredThumbnailUrl } from "@/lib/media-url";
-import { isImageStorageItem, isVideoStorageItem } from "@/lib/storage-items";
+import {
+  getStorageHomepageCategory,
+  isImageStorageItem,
+  type HomepageMediaCategory,
+} from "@/lib/storage-items";
 
 type HomeMediaItem = {
   id: string;
@@ -29,6 +33,7 @@ type StorageItem = {
   type?: string;
   file_url?: string;
   thumbnail_url?: string | null;
+  homepage_category?: HomepageMediaCategory | null;
   created_at?: string;
 };
 
@@ -87,16 +92,21 @@ const Home = () => {
           return payload.items || [];
         });
 
-        const items: HomeMediaItem[] = storageItems.map((item) => ({
-          id: String(item.id),
-          title: item.title || "Upload",
-          thumbnail: getTalkShowThumbnailUrl(item.file_url, item.thumbnail_url) || FALLBACK_THUMBNAIL,
-          date: item.created_at ? new Date(item.created_at).toLocaleDateString("en-GB") : "",
-          url: item.file_url || "",
-          fileUrl: item.file_url || "",
-          type: isVideoStorageItem(item) ? "uploaded-video" as const : "talk-show" as const,
-          source: isVideoStorageItem(item) ? "uploaded-video" as const : "talk-show" as const,
-        }));
+        const items: HomeMediaItem[] = storageItems.map((item) => {
+          const source = getStorageHomepageCategory(item) === 'official-videos'
+            ? "uploaded-video" as const
+            : "talk-show" as const;
+          return {
+            id: String(item.id),
+            title: item.title || "Upload",
+            thumbnail: getTalkShowThumbnailUrl(item.file_url, item.thumbnail_url) || FALLBACK_THUMBNAIL,
+            date: item.created_at ? new Date(item.created_at).toLocaleDateString("en-GB") : "",
+            url: item.file_url || "",
+            fileUrl: item.file_url || "",
+            type: source,
+            source,
+          };
+        });
 
         if (!cancelled) setUploads(items);
       } catch (err) {
@@ -292,7 +302,7 @@ const Home = () => {
                 }`}
               >
                 <span>💥</span>
-                <span>Uploaded Videos</span>
+                <span>Official Videos</span>
                 <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${selectedCategory === "videos" ? "bg-white/20 text-white" : "bg-white/10 text-secondry"}`}>
                   {videos.length}
                 </span>
@@ -308,7 +318,7 @@ const Home = () => {
                 }`}
               >
                 <span>⚡</span>
-                <span>Other Uploads</span>
+                <span>Hot Comedies</span>
                 <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${selectedCategory === "comedies" ? "bg-white/20 text-white" : "bg-white/10 text-secondry"}`}>
                   {comedies.length}
                 </span>

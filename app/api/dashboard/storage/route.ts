@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
-import { saveFileLocally } from '@/lib/local-storage';
+import { getLocalUploadUsage, saveFileLocally } from '@/lib/local-storage';
 import { getConfiguredStorageEntries, uploadToBucket } from '@/lib/railway-storage';
 import { recordActivity } from '@/lib/activity';
-import { getInMemoryStorageItems, pushInMemoryStorageItem } from '@/lib/storage-items';
+import {
+  getInMemoryStorageItems,
+  pushInMemoryStorageItem,
+  type HomepageMediaCategory,
+} from '@/lib/storage-items';
 import pool from '@/lib/db';
 import { shouldTranscodeVideo, transcodeVideoToStreamable } from '@/lib/video-transcode';
 
@@ -26,6 +30,7 @@ async function ensureStorageTable() {
             drive_file_id TEXT,
             thumbnail_url TEXT,
             thumbnail_drive_file_id TEXT,
+            homepage_category TEXT,
             source TEXT NOT NULL DEFAULT 'talk-show',
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           )
@@ -38,6 +43,7 @@ async function ensureStorageTable() {
         await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS thumbnail_url TEXT`);
         await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS drive_file_id TEXT`);
         await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS thumbnail_drive_file_id TEXT`);
+        await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS homepage_category TEXT`);
       } finally {
         client.release();
       }
@@ -56,7 +62,7 @@ async function loadStorageItems(isTalkShowFilter: boolean, isPrimaryFilter: bool
     await ensureStorageTable();
 
     let queryText = `
-      SELECT id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", source, created_at AS "createdAt"
+      SELECT id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", homepage_category AS "homepageCategory", source, created_at AS "createdAt"
       FROM storage_items`;
     const queryParams: string[] = [];
 
@@ -75,35 +81,59 @@ async function loadStorageItems(isTalkShowFilter: boolean, isPrimaryFilter: bool
         type: row.type,
         file_url: row.fileUrl,
         thumbnail_url: row.thumbnailUrl,
+        homepage_category: row.homepageCategory,
         source: row.source,
         created_at: row.createdAt,
       })),
     };
   } catch (error) {
     console.warn('Falling back to the in-memory storage list because PostgreSQL is unavailable', error);
-    return { items: getInMemoryStorageItems().slice().reverse() };
+    return {
+      items: getInMemoryStorageItems().slice().reverse().map((item) => ({
+        id: item.id,
+        title: item.title,
+        type: item.type,
+        file_url: item.file_url || item.fileUrl || '',
+        thumbnail_url: item.thumbnail_url || null,
+        homepage_category: item.homepage_category || null,
+        source: item.source || 'talk-show',
+        created_at: item.created_at || item.createdAt,
+      })),
+    };
   }
 }
 
-async function loadDriveStorage() {
+async function loadStorageUsage() {
   try {
-    const driveStorageEntries = await getConfiguredStorageEntries();
+    const [localUsage, bucketEntries] = await Promise.all([
+      getLocalUploadUsage(),
+      getConfiguredStorageEntries(),
+    ]);
+    const bucketUsed = bucketEntries.reduce((total, entry) => total + entry.used, 0);
+    const bucketUsedInDrive = bucketEntries.reduce((total, entry) => total + entry.usedInDrive, 0);
+    const bucketUsedInTrash = bucketEntries.reduce((total, entry) => total + entry.usedInTrash, 0);
+    const localEntry = {
+      label: 'Local uploads',
+      used: localUsage.used,
+      limit: null,
+      usedInDrive: localUsage.used,
+      usedInTrash: 0,
+    };
 
-    const firstConfiguredEntry = driveStorageEntries.find((entry) => !entry.error && entry.used > 0) ?? driveStorageEntries[0];
-    const driveStorage = firstConfiguredEntry
-      ? {
-          used: firstConfiguredEntry.used,
-          limit: firstConfiguredEntry.limit,
-          usedInDrive: firstConfiguredEntry.usedInDrive,
-          usedInTrash: firstConfiguredEntry.usedInTrash,
-        }
-      : null;
-
-    return { driveStorage, driveStorageError: '', driveStorageEntries };
+    return {
+      driveStorage: {
+        used: localUsage.used + bucketUsed,
+        limit: null,
+        usedInDrive: localUsage.used + bucketUsedInDrive,
+        usedInTrash: bucketUsedInTrash,
+      },
+      driveStorageError: '',
+      driveStorageEntries: [localEntry, ...bucketEntries],
+    };
   } catch (error) {
     return {
       driveStorage: null,
-      driveStorageError: (error as Error).message,
+      driveStorageError: error instanceof Error ? error.message : String(error),
       driveStorageEntries: [],
     };
   }
@@ -115,18 +145,16 @@ export async function GET(request: Request) {
   const isTalkShowFilter = sourceFilter === 'talk-show';
   const isPrimaryFilter = sourceFilter === 'primary';
 
-  // Overlap the (potentially slow) bucket usage listing with the storage-items
-  // query instead of running them one after the other.
-  const [storageResult, driveResult] = await Promise.all([
+  const [storageResult, usageResult] = await Promise.all([
     loadStorageItems(isTalkShowFilter, isPrimaryFilter),
-    loadDriveStorage(),
+    loadStorageUsage(),
   ]);
 
   return NextResponse.json({
     items: storageResult.items,
-    driveStorage: driveResult.driveStorage,
-    driveStorageError: driveResult.driveStorageError,
-    driveStorageEntries: driveResult.driveStorageEntries,
+    driveStorage: usageResult.driveStorage,
+    driveStorageError: usageResult.driveStorageError,
+    driveStorageEntries: usageResult.driveStorageEntries,
   });
 }
 
@@ -139,6 +167,7 @@ export async function POST(request: Request) {
   let uploadedFile: File | null = null;
   let uploadedThumbnail: File | null = null;
   let source = 'talk-show';
+  let homepageCategory: HomepageMediaCategory | null = null;
 
   if (isMultipart) {
     const formData = await request.formData();
@@ -153,6 +182,13 @@ export async function POST(request: Request) {
     if (normalizedSource === 'primary' || normalizedSource === 'talk-show') {
       source = normalizedSource;
     }
+    const categoryCandidate = formData.get('homepageCategory');
+    if (categoryCandidate !== null) {
+      if (categoryCandidate !== 'official-videos' && categoryCandidate !== 'hot-comedies') {
+        return NextResponse.json({ error: 'Invalid homepage category' }, { status: 400 });
+      }
+      homepageCategory = categoryCandidate;
+    }
     const fileCandidate = formData.get('file');
     uploadedFile = fileCandidate instanceof File ? fileCandidate : null;
     const thumbnailCandidate = formData.get('thumbnail');
@@ -165,6 +201,12 @@ export async function POST(request: Request) {
     const sourceCandidate = typeof body?.source === 'string' ? body.source.trim().toLowerCase() : '';
     if (sourceCandidate === 'primary' || sourceCandidate === 'talk-show') {
       source = sourceCandidate;
+    }
+    if (body?.homepageCategory !== undefined) {
+      if (body.homepageCategory !== 'official-videos' && body.homepageCategory !== 'hot-comedies') {
+        return NextResponse.json({ error: 'Invalid homepage category' }, { status: 400 });
+      }
+      homepageCategory = body.homepageCategory;
     }
   }
 
@@ -180,9 +222,19 @@ export async function POST(request: Request) {
 
   if (uploadedFile) {
     const originalBytes = await uploadedFile.arrayBuffer();
-    let storageName = title || uploadedFile.name;
+    const originalExtension = uploadedFile.name.match(/\.[a-z0-9]+$/i)?.[0] || '';
+    let storageName = /\.[a-z0-9]+$/i.test(title)
+      ? title
+      : `${title || uploadedFile.name}${originalExtension}`;
     let mimeType = uploadedFile.type || 'application/octet-stream';
     let bytesToStore: ArrayBuffer = originalBytes;
+    const normalizedType = type.toLowerCase();
+    const isVideoUpload = normalizedType === 'video' ||
+      uploadedFile.type.toLowerCase().startsWith('video/') ||
+      /\.(mp4|webm|mov|avi|mkv)$/i.test(uploadedFile.name);
+    const useLocalStorage = normalizedType === 'image' ||
+      isVideoUpload ||
+      uploadedFile.type.toLowerCase().startsWith('image/');
 
     if (shouldTranscodeVideo(uploadedFile.name, uploadedFile.type, originalBytes.byteLength)) {
       const transcodedVideo = await transcodeVideoToStreamable(originalBytes, storageName);
@@ -193,24 +245,33 @@ export async function POST(request: Request) {
       }
     }
 
-    try {
-      const storageFile = await uploadToBucket({
-        name: storageName,
-        mimeType,
-        bytes: bytesToStore,
-      });
-
-      publicUrl = storageFile.publicUrl;
-      uploadedDriveFileId = storageFile.id;
-    } catch (error) {
-      uploadError = error instanceof Error ? error.message : String(error);
-      console.warn('Bucket upload failed, falling back to local storage', uploadError);
+    if (useLocalStorage) {
       const localFile = await saveFileLocally({
         name: storageName,
         mimeType,
         bytes: bytesToStore,
       });
       publicUrl = localFile.publicUrl;
+    } else {
+      try {
+        const storageFile = await uploadToBucket({
+          name: storageName,
+          mimeType,
+          bytes: bytesToStore,
+        });
+
+        publicUrl = storageFile.publicUrl;
+        uploadedDriveFileId = storageFile.id;
+      } catch (error) {
+        uploadError = error instanceof Error ? error.message : String(error);
+        console.warn('Bucket upload failed, falling back to local storage', uploadError);
+        const localFile = await saveFileLocally({
+          name: storageName,
+          mimeType,
+          bytes: bytesToStore,
+        });
+        publicUrl = localFile.publicUrl;
+      }
     }
   }
 
@@ -219,13 +280,22 @@ export async function POST(request: Request) {
       if (!uploadedThumbnail.type.startsWith('image/')) {
         throw new Error('Generated thumbnail is not a valid image.');
       }
-      const storageFile = await uploadToBucket({
+      const thumbnailUpload = {
         name: `video-thumbnail-${Date.now()}-${uploadedThumbnail.name}`,
         mimeType: uploadedThumbnail.type,
         bytes: await uploadedThumbnail.arrayBuffer(),
-      });
-      thumbnailUrl = storageFile.publicUrl;
-      thumbnailDriveFileId = storageFile.id;
+      };
+      if (type.toLowerCase() === 'image' || type.toLowerCase() === 'video' ||
+        uploadedFile?.type.toLowerCase().startsWith('image/') ||
+        uploadedFile?.type.toLowerCase().startsWith('video/') ||
+        (uploadedFile && /\.(mp4|webm|mov|avi|mkv)$/i.test(uploadedFile.name))) {
+        const localFile = await saveFileLocally(thumbnailUpload);
+        thumbnailUrl = localFile.publicUrl;
+      } else {
+        const storageFile = await uploadToBucket(thumbnailUpload);
+        thumbnailUrl = storageFile.publicUrl;
+        thumbnailDriveFileId = storageFile.id;
+      }
     } catch (error) {
       console.warn('Unable to upload generated video thumbnail', error);
     }
@@ -249,11 +319,11 @@ export async function POST(request: Request) {
     const id = `storage-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const result = await pool.query(
       `
-        INSERT INTO storage_items (id, title, type, file_url, drive_file_id, source, thumbnail_url, thumbnail_drive_file_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        RETURNING id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", source, created_at AS "createdAt"
+        INSERT INTO storage_items (id, title, type, file_url, drive_file_id, source, thumbnail_url, thumbnail_drive_file_id, homepage_category)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", homepage_category AS "homepageCategory", source, created_at AS "createdAt"
       `,
-      [id, title, type, publicUrl, uploadedDriveFileId, source, thumbnailUrl, thumbnailDriveFileId]
+      [id, title, type, publicUrl, uploadedDriveFileId, source, thumbnailUrl, thumbnailDriveFileId, homepageCategory]
     );
 
     const row = result.rows[0];
@@ -271,6 +341,7 @@ export async function POST(request: Request) {
         type: row.type,
         file_url: row.fileUrl,
         thumbnail_url: row.thumbnailUrl,
+        homepage_category: row.homepageCategory,
         source: row.source,
         created_at: row.createdAt,
       },
@@ -283,6 +354,7 @@ export async function POST(request: Request) {
       title: item.title,
       type: item.type,
       fileUrl: item.file_url,
+      homepage_category: homepageCategory,
       source,
       createdAt: item.created_at,
     };
