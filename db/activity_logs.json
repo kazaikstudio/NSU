@@ -31,6 +31,30 @@
       "entity_id": "media-1796124126912-ofzbys",
       "description": "Replaced profile file ozobic.jpeg for artist artist-row-1796123797089-0zeafo",
       "created_at": "2026-12-01T11:22:06.951Z"
+    },
+    {
+      "id": 5,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796126278967-nohxd1",
+      "description": "Uploaded track file Bed Boo -Suzzy Boy.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-01T11:57:58.977Z"
+    },
+    {
+      "id": 6,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796126286305-dpx9gj",
+      "description": "Uploaded track file Ki aguu na _ Suzzy Boy.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-01T11:58:06.318Z"
+    },
+    {
+      "id": 7,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796126311119-odaj96",
+      "description": "Uploaded track file Wene -Davincy ft Suzzy.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-01T11:58:31.141Z"
     }
   ]
 }
