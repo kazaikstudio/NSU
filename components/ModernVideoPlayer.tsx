@@ -51,6 +51,18 @@ function getServerMobilePlayerSnapshot() {
   return false;
 }
 
+function subscribeToPictureInPicture() {
+  return () => {};
+}
+
+function getPictureInPictureSnapshot() {
+  return typeof document !== "undefined" && document.pictureInPictureEnabled;
+}
+
+function getServerPictureInPictureSnapshot() {
+  return false;
+}
+
 function formatTime(timeInSeconds: number) {
   if (Number.isNaN(timeInSeconds)) return "00:00";
   const minutes = Math.floor(timeInSeconds / 60);
@@ -80,6 +92,11 @@ export default function ModernVideoPlayer({ src, youtubeVideoId, poster, loading
   const [videoResolution, setVideoResolution] = useState("");
 
   const isMobile = useSyncExternalStore(subscribeToMobilePlayer, getMobilePlayerSnapshot, getServerMobilePlayerSnapshot);
+  const supportsPictureInPicture = useSyncExternalStore(
+    subscribeToPictureInPicture,
+    getPictureInPictureSnapshot,
+    getServerPictureInPictureSnapshot,
+  );
 
   useEffect(() => {
     const video = videoRef.current;
@@ -629,9 +646,6 @@ export default function ModernVideoPlayer({ src, youtubeVideoId, poster, loading
     fontSize: 12,
     lineHeight: 1.5,
   };
-
-  const supportsPictureInPicture =
-    typeof document !== "undefined" && document.pictureInPictureEnabled;
 
   return (
     <div
