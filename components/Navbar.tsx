@@ -7,10 +7,18 @@ import { useClickOutside } from "./useClickOutside";
 import { usePathname, useRouter } from 'next/navigation';
 import { normalizeAppPathname } from '@/lib/normalize-app-pathname';
 
-interface DownloadEntry {
-  id: string;
+interface DownloadStatusDetail {
   title: string;
   status: 'downloading' | 'done' | 'error';
+  fileName?: string;
+  progress?: number;
+  downloadedBytes?: number;
+  totalBytes?: number;
+  paused?: boolean;
+}
+
+interface DownloadEntry extends DownloadStatusDetail {
+  id: string;
 }
 
 const Navbar = () => {
@@ -77,15 +85,21 @@ const Navbar = () => {
     }
 
     const handleDownloadStatus = (event: Event) => {
-      const detail = (event as CustomEvent<DownloadEntry>).detail;
+      const detail = (event as CustomEvent<DownloadStatusDetail>).detail;
       if (!detail?.title) return;
 
       setDownloadEntries((previousEntries) => {
         const previousEntry = previousEntries.find((entry) => entry.title === detail.title);
+        const sameStatus = previousEntry?.status === detail.status;
         const nextEntry: DownloadEntry = {
           id: previousEntry?.id ?? `${detail.title}-${Date.now()}`,
           title: detail.title,
           status: detail.status,
+          fileName: detail.fileName ?? previousEntry?.fileName,
+          progress: detail.progress ?? (sameStatus ? previousEntry?.progress : undefined),
+          downloadedBytes: detail.downloadedBytes ?? (sameStatus ? previousEntry?.downloadedBytes : undefined),
+          totalBytes: detail.totalBytes ?? (sameStatus ? previousEntry?.totalBytes : undefined),
+          paused: detail.paused ?? (sameStatus ? previousEntry?.paused : false),
         };
         const nextEntries = [nextEntry, ...previousEntries.filter((entry) => entry.title !== detail.title)].slice(0, 12);
         window.localStorage.setItem('nsu-download-history', JSON.stringify(nextEntries));
@@ -115,6 +129,8 @@ const Navbar = () => {
   };
 
   const activeDownloads = downloadEntries.filter((entry) => entry.status === 'downloading');
+
+  if (pathname.startsWith('/video/')) return null;
 
   return (
     <header
@@ -348,29 +364,58 @@ const Navbar = () => {
                 No downloads yet.
               </p>
             ) : (
-              downloadEntries.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="flex items-center gap-2 rounded-xl px-3 py-2"
-                >
-                  <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      entry.status === 'downloading'
-                        ? 'bg-amber-400'
-                        : entry.status === 'done'
-                          ? 'bg-emerald-500'
-                          : 'bg-red-500'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1 truncate text-xs text-primary">
-                    {entry.title}
-                  </span>
-                  <span className="shrink-0 text-[10px] font-semibold uppercase text-secondry">
-                    {entry.status}
-                  </span>
-                </div>
-              ))
+              downloadEntries.map((entry) => {
+                const progressValue = typeof entry.progress === 'number' && Number.isFinite(entry.progress)
+                  ? Math.max(0, Math.min(100, entry.progress))
+                  : undefined;
+
+                return (
+                  <div key={entry.id} className="rounded-xl px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          entry.status === 'downloading'
+                            ? 'bg-amber-400'
+                            : entry.status === 'done'
+                              ? 'bg-emerald-500'
+                              : 'bg-red-500'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-xs text-primary" title={entry.fileName || entry.title}>
+                        {entry.fileName || entry.title}
+                      </span>
+                      <span className="shrink-0 text-[10px] font-semibold uppercase text-secondry">
+                        {entry.paused && entry.status === 'downloading' ? 'paused' : entry.status}
+                      </span>
+                      {entry.status === 'downloading' && progressValue !== undefined ? (
+                        <span className="shrink-0 text-[10px] font-semibold tabular-nums text-secondry">
+                          {Math.round(progressValue)}%
+                        </span>
+                      ) : null}
+                    </div>
+                    {entry.status === 'downloading' ? (
+                      <div
+                        role="progressbar"
+                        aria-label={`${entry.fileName || entry.title} download progress`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={progressValue}
+                        className="mt-2 h-1.5 overflow-hidden rounded-full bg-card1/10"
+                      >
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-300 ${
+                            entry.paused ? 'bg-secondry' : 'bg-navlink'
+                          } ${progressValue === undefined ? 'w-1/3' : ''} ${
+                            progressValue === undefined && !entry.paused ? 'animate-pulse' : ''
+                          }`}
+                          style={progressValue === undefined ? undefined : { width: `${progressValue}%` }}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })
             )}
           </div>
 

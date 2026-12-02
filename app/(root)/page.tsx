@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
+import { Download } from "lucide-react";
 import DockBar from "../../components/DockBar";
 import HotComediesRowList from "../../components/HotComediesRowList";
-import ModernVideoPlayer from "@/components/ModernVideoPlayer";
 import { getClientCachedData, hasClientCachedData } from "@/lib/client-cache";
-import { getStoredThumbnailUrl } from "@/lib/media-url";
+import { getStoredMediaUrl, getStoredThumbnailUrl } from "@/lib/media-url";
 import {
   getStorageHomepageCategory,
   isImageStorageItem,
@@ -49,8 +50,8 @@ const FALLBACK_THUMBNAIL =
   );
 
 const Home = () => {
+  const router = useRouter();
   const [uploads, setUploads] = useState<HomeMediaItem[]>([]);
-  const [selectedVideo, setSelectedVideo] = useState<HomeMediaItem | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<"videos" | "comedies">("videos");
   const [uploadsLoading, setUploadsLoading] = useState(() => !hasClientCachedData("home:uploads"));
   const [uploadsError, setUploadsError] = useState("");
@@ -59,7 +60,7 @@ const Home = () => {
   const marqueeRef = useRef<HTMLDivElement>(null);
 
   const openPlayer = (video: HomeMediaItem) => {
-    if (video.fileUrl) setSelectedVideo(video);
+    if (video.fileUrl) router.push(`/video/${encodeURIComponent(video.id)}`);
   };
 
   const handleCategoryChange = (category: "videos" | "comedies") => {
@@ -352,36 +353,51 @@ const Home = () => {
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {videos.map((video) => (
-                    <button
-                      type="button"
+                    <div
                       key={video.id}
-                      onClick={() => openPlayer(video)}
-                      className="group overflow-hidden rounded-xl border border-white/10 bg-white/10 text-left shadow-sm"
-                      aria-label={`Play ${video.title}`}
+                      className="group relative overflow-hidden rounded-xl border border-white/10 bg-white/10 text-left shadow-sm"
                     >
-                      <div className="relative h-24 w-full overflow-hidden bg-black sm:h-32 lg:h-36">
-                        <Image
-                          src={video.thumbnail}
-                          alt=""
-                          fill
-                          sizes="(max-width: 640px) 100vw, (max-width:1280px) 50vw, 33vw"
-                          className="object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/20 text-white">
-                          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 backdrop-blur">
-                            <svg className="h-5 w-5 translate-x-0.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                              <path d="M8 5v14l11-7z" />
-                            </svg>
+                      <button
+                        type="button"
+                        onClick={() => openPlayer(video)}
+                        className="block w-full text-left"
+                        aria-label={`Play ${video.title}`}
+                      >
+                        <div className="relative h-24 w-full overflow-hidden bg-black sm:h-32 lg:h-36">
+                          <Image
+                            src={video.thumbnail}
+                            alt=""
+                            fill
+                            sizes="(max-width: 640px) 100vw, (max-width:1280px) 50vw, 33vw"
+                            className="object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/20 text-white">
+                            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 backdrop-blur">
+                              <svg className="h-5 w-5 translate-x-0.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M8 5v14l11-7z" />
+                              </svg>
+                            </span>
                           </span>
-                        </span>
-                      </div>
-                      <div className="p-3">
-                        <h4 className="truncate text-sm font-semibold text-primary" title={video.title}>
-                          {video.title}
-                        </h4>
-                        <p className="mt-1 text-xs text-secondry">{video.date || "Noll Studio"}</p>
-                      </div>
-                    </button>
+                        </div>
+                        <div className="p-3">
+                          <h4 className="truncate text-sm font-semibold text-primary" title={video.title}>
+                            {video.title}
+                          </h4>
+                          <p className="mt-1 text-xs text-secondry">{video.date || "Noll Studio"}</p>
+                        </div>
+                      </button>
+                      {video.fileUrl ? (
+                        <a
+                          href={getStoredMediaUrl(video.fileUrl, { download: true }) || video.fileUrl}
+                          download
+                          aria-label={`Download ${video.title}`}
+                          title="Download video"
+                          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white shadow transition hover:bg-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                        >
+                          <Download size={16} aria-hidden="true" />
+                        </a>
+                      ) : null}
+                    </div>
                   ))}
                 </div>
               )}
@@ -389,34 +405,6 @@ const Home = () => {
           </div>
         </div>
       </div>
-
-      {selectedVideo && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3 backdrop-blur-sm sm:p-6"
-          onClick={() => setSelectedVideo(null)}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label={selectedVideo.title}
-            className="w-full max-w-5xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-3 flex items-center justify-between gap-4 text-white">
-              <h2 className="truncate text-sm font-semibold sm:text-base">{selectedVideo.title}</h2>
-              <button
-                type="button"
-                onClick={() => setSelectedVideo(null)}
-                aria-label="Close video player"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20"
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-            </div>
-            <ModernVideoPlayer src={selectedVideo.fileUrl || ""} poster={selectedVideo.thumbnail} />
-          </section>
-        </div>
-      )}
 
     </main>
   );

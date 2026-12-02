@@ -154,6 +154,13 @@ function SearchClient() {
 
     recognition.onerror = (event: SpeechRecognitionErrorEventCustom) => {
       console.error('Speech recognition error:', event.error)
+      setError(
+        event.error === 'not-allowed'
+          ? 'Microphone access is blocked. Allow microphone access for this site in your browser settings, then try voice search again.'
+          : event.error === 'service-not-allowed'
+            ? 'Speech recognition is blocked by this browser or site settings.'
+            : 'Voice search failed. Please try again.',
+      )
       setIsListening(false)
     }
 

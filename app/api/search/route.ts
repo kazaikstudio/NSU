@@ -114,7 +114,13 @@ async function searchStorageMusic(term: string, limit: number): Promise<SearchTr
   const { rows } = await pool.query(
     `SELECT title, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl"
      FROM storage_items
-     WHERE LOWER(type) = 'music' AND title ILIKE $1
+     WHERE LOWER(type) = 'music'
+       AND NOT (
+         LOWER(file_url) LIKE '%/videos/%'
+         OR LOWER(file_url) LIKE '%videos%2f%'
+         OR LOWER(COALESCE(drive_file_id, '')) LIKE 'videos/%'
+       )
+       AND title ILIKE $1
      ORDER BY created_at DESC
      LIMIT $2`,
     [pattern, limit],
@@ -158,8 +164,9 @@ async function searchStorageVideos(term: string, limit: number): Promise<SearchV
       WHERE title ILIKE $1
         AND (
           LOWER(type) = 'video'
+          OR LOWER(file_url) LIKE '%/videos/%'
           OR LOWER(file_url) LIKE '%videos%2f%'
-          OR drive_file_id LIKE 'videos/%'
+          OR LOWER(COALESCE(drive_file_id, '')) LIKE 'videos/%'
         )
       ORDER BY created_at DESC
       LIMIT $2`,

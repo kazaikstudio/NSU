@@ -1,5 +1,6 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --color-backnav: #e3f2fd;
@@ -25,6 +26,33 @@
   --color-glow1: #99f6e4;
 
 }
+
+.modern-video-player {
+  --video-player-stage: #000;
+  --video-player-control: #fff;
+  --video-player-muted: rgba(255, 255, 255, 0.72);
+  --video-player-control-bg: rgba(0, 0, 0, 0.5);
+  --video-player-popup-bg: rgba(18, 18, 18, 0.96);
+  --video-player-popup-text: #fff;
+  --video-player-track: rgba(255, 255, 255, 0.48);
+  --video-player-menu-active: rgba(255, 255, 255, 0.16);
+  --video-player-shadow: rgba(0, 0, 0, 0.85);
+  --video-player-frame-border: rgba(255, 255, 255, 0.08);
+}
+
+html:not(.dark) .modern-video-player {
+  --video-player-stage: #f8fafc;
+  --video-player-control: #111827;
+  --video-player-muted: rgba(17, 24, 39, 0.7);
+  --video-player-control-bg: rgba(255, 255, 255, 0.82);
+  --video-player-popup-bg: rgba(255, 255, 255, 0.97);
+  --video-player-popup-text: #111827;
+  --video-player-track: rgba(17, 24, 39, 0.34);
+  --video-player-menu-active: rgba(17, 24, 39, 0.1);
+  --video-player-shadow: rgba(0, 0, 0, 0.65);
+  --video-player-frame-border: rgba(17, 24, 39, 0.12);
+}
+
 .dark{
     --color-backnav:#00072d;
     --color-primary: #fff;
@@ -221,6 +249,16 @@ input[type="number"]:focus::-webkit-inner-spin-button {
   body h1 {
     font-size: 2.25rem;
     line-height: 1.1;
+  }
+
+  .watch-page h1 {
+    font-size: 1rem;
+    line-height: 1.25rem;
+  }
+
+  .watch-page aside h3 {
+    font-size: 0.75rem;
+    line-height: 1rem;
   }
 
   body h2 {

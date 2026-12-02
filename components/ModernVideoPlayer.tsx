@@ -1,14 +1,28 @@
 "use client";
 
 import type { CSSProperties, ChangeEvent, MouseEvent, PointerEvent, TouchEvent } from "react";
-import { useEffect, useRef, useState } from "react";
-import { Maximize, Minimize, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Captions,
+  Info,
+  Maximize,
+  Minimize,
+  PictureInPicture2,
+  Play,
+  Settings,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 
 type ModernVideoPlayerProps = {
-  src: string;
+  src?: string;
+  youtubeVideoId?: string;
   poster?: string;
   loading?: boolean;
-  immersive?: boolean;
+  onPreviousAction?: () => void;
+  onNextAction?: () => void;
   onEndedAction?: () => void;
   onSurfaceAction?: () => void;
   onPlayStateChange?: (playing: boolean) => void;
@@ -26,6 +40,22 @@ type ScreenOrientationWithLock = ScreenOrientation & {
   unlock?: () => void;
 };
 
+const MOBILE_PLAYER_QUERY = "(max-width: 639px)";
+
+function subscribeToMobilePlayer(callback: () => void) {
+  const mediaQuery = window.matchMedia(MOBILE_PLAYER_QUERY);
+  mediaQuery.addEventListener("change", callback);
+  return () => mediaQuery.removeEventListener("change", callback);
+}
+
+function getMobilePlayerSnapshot() {
+  return window.matchMedia(MOBILE_PLAYER_QUERY).matches;
+}
+
+function getServerMobilePlayerSnapshot() {
+  return false;
+}
+
 function formatTime(timeInSeconds: number) {
   if (Number.isNaN(timeInSeconds)) return "00:00";
   const minutes = Math.floor(timeInSeconds / 60);
@@ -33,7 +63,7 @@ function formatTime(timeInSeconds: number) {
   return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
 }
 
-export default function ModernVideoPlayer({ src, poster, loading = false, immersive = false, onEndedAction, onSurfaceAction, onPlayStateChange, onRatioAction }: ModernVideoPlayerProps) {
+export default function ModernVideoPlayer({ src, youtubeVideoId, poster, loading = false, onPreviousAction, onNextAction, onEndedAction, onSurfaceAction, onPlayStateChange, onRatioAction }: ModernVideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hideTimerRef = useRef<number | null>(null);
@@ -48,14 +78,17 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
   const [isMuted, setIsMuted] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [videoRatio, setVideoRatio] = useState<string | null>(null);
+  const [isCaptionsEnabled, setIsCaptionsEnabled] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showVideoInfo, setShowVideoInfo] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [videoResolution, setVideoResolution] = useState("");
 
-  const isMobile = true;
-  const computedRatio = videoRatio ?? "16 / 9";
+  const isMobile = useSyncExternalStore(subscribeToMobilePlayer, getMobilePlayerSnapshot, getServerMobilePlayerSnapshot);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !src) return;
+    if (!video || !src || youtubeVideoId) return;
 
     video.load();
     video.play().then(() => {
@@ -63,7 +96,7 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
     }).catch(() => {
       setIsPlaying(false);
     });
-  }, [src]);
+  }, [src, youtubeVideoId]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -83,7 +116,7 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
     const handleLoadedMetadata = () => {
       setDuration(video.duration || 0);
       if (video.videoWidth && video.videoHeight) {
-        setVideoRatio(`${video.videoWidth} / ${video.videoHeight}`);
+        setVideoResolution(`${video.videoWidth} × ${video.videoHeight}`);
         onRatioAction?.(video.videoWidth, video.videoHeight);
       }
     };
@@ -153,7 +186,12 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
     }
   };
 
-  const handleSurfaceTouch = () => {
+  const handleSurfaceTouch = (event: TouchEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest("button, input")) {
+      revealControls();
+      return;
+    }
+
     if (!isMobile) {
       revealControls();
       return;
@@ -256,16 +294,40 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
     revealControls();
   };
 
-  const restart = () => {
+  const toggleCaptions = () => {
     const video = videoRef.current;
     if (!video) return;
 
-    video.currentTime = 0;
-    video.play().then(() => {
-      setIsPlaying(true);
-      queueHideControls();
-    }).catch(() => {
-      setIsPlaying(false);
+    let captionsEnabled = false;
+    for (let index = 0; index < video.textTracks.length; index += 1) {
+      const track = video.textTracks[index];
+      if (track.kind !== "captions" && track.kind !== "subtitles") continue;
+      if (track.mode === "showing") captionsEnabled = true;
+    }
+
+    const nextEnabled = !captionsEnabled;
+    for (let index = 0; index < video.textTracks.length; index += 1) {
+      const track = video.textTracks[index];
+      if (track.kind === "captions" || track.kind === "subtitles") {
+        track.mode = nextEnabled ? "showing" : "disabled";
+      }
+    }
+    setIsCaptionsEnabled(nextEnabled);
+  };
+
+  const selectPlaybackRate = (rate: number) => {
+    const video = videoRef.current;
+    if (video) video.playbackRate = rate;
+    setPlaybackRate(rate);
+    setShowSettings(false);
+  };
+
+  const togglePictureInPicture = () => {
+    const video = videoRef.current;
+    if (!video || !document.pictureInPictureEnabled) return;
+
+    void video.requestPictureInPicture().catch((error: unknown) => {
+      console.error("Could not enter picture-in-picture mode:", error);
     });
   };
 
@@ -306,11 +368,11 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
   const playerStyle: CSSProperties = {
     position: "relative",
     overflow: "hidden",
-    borderRadius: isFullscreen || immersive ? 0 : isMobile ? 22 : 28,
-    background: "radial-gradient(circle at top, rgba(92, 100, 255, 0.24), transparent 42%), linear-gradient(180deg, #101322 0%, #06070d 100%)",
-    border: isFullscreen || immersive ? 0 : "1px solid rgba(255, 255, 255, 0.08)",
-    boxShadow: isFullscreen || immersive ? "none" : "0 24px 70px rgba(0, 0, 0, 0.38)",
-    ...(isFullscreen || immersive
+    borderRadius: isFullscreen ? 0 : 14,
+    background: "var(--video-player-stage)",
+    border: isFullscreen ? 0 : "1px solid var(--video-player-frame-border)",
+    boxShadow: isFullscreen ? "none" : "0 12px 30px rgba(0, 0, 0, 0.24)",
+    ...(isFullscreen
       ? {
           width: "100%",
           height: "100%",
@@ -323,18 +385,18 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
           width: "auto",
           height: "auto",
           maxWidth: "100%",
-          maxHeight: "calc(100dvh - 140px)",
+          maxHeight: isMobile ? "calc(100dvh - 140px)" : "calc(100dvh - 22px)",
           margin: "0 auto",
-          aspectRatio: computedRatio,
+          aspectRatio: "16 / 9",
         }),
   };
 
   const videoStyle: CSSProperties = {
     width: "100%",
     height: "100%",
-    objectFit: isFullscreen || immersive ? "contain" : "cover",
+    objectFit: "contain",
     display: "block",
-    background: "#000",
+    background: "var(--video-player-stage)",
   };
 
   const loadingStyle: CSSProperties = {
@@ -343,10 +405,10 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    color: "rgba(255,255,255,0.78)",
+    color: "var(--video-player-control)",
     fontSize: "0.95rem",
     letterSpacing: "0.03em",
-    background: "linear-gradient(180deg, rgba(11, 13, 24, 0.9), rgba(4, 5, 10, 0.96))",
+    background: "var(--video-player-popup-bg)",
   };
 
   const overlayButtonStyle: CSSProperties = {
@@ -355,83 +417,92 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    background: "linear-gradient(180deg, rgba(5, 8, 18, 0.18), rgba(5, 8, 18, 0.48))",
-    backdropFilter: "blur(8px)",
+    background: "rgba(0, 0, 0, 0.1)",
     border: 0,
     padding: 0,
     cursor: "pointer",
+    zIndex: 1,
   };
 
   const playBubbleStyle: CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    width: isMobile ? 62 : 76,
-    height: isMobile ? 62 : 76,
+    width: isMobile ? 58 : 64,
+    height: isMobile ? 58 : 64,
     borderRadius: 999,
-    color: "#0f1222",
-    background: "linear-gradient(135deg, #fff1a6 0%, #ff9b71 48%, #8f7cff 100%)",
-    boxShadow: "0 16px 40px rgba(0, 0, 0, 0.35)",
-    transition: "transform 180ms ease",
+    color: "var(--video-player-control)",
+    background: "transparent",
+    border: 0,
+    filter: "drop-shadow(0 1px 5px var(--video-player-shadow))",
   };
 
   const controlsStyle: CSSProperties = {
     position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    padding: isMobile ? 10 : 12,
+    left: isMobile ? 0 : 2,
+    right: isMobile ? 0 : 2,
+    bottom: isMobile ? 0 : 2,
+    padding: isMobile ? "36px 14px 8px" : "4px 10px 6px",
     display: "flex",
     flexDirection: "column",
-    gap: isMobile ? 8 : 10,
-    background: "linear-gradient(180deg, rgba(5, 8, 18, 0) 0%, rgba(5, 8, 18, 0.82) 38%, rgba(5, 8, 18, 0.95) 100%)",
+    gap: isMobile ? 0 : 2,
+    background: "transparent",
+    backdropFilter: "none",
+    borderRadius: isMobile ? 0 : "0 0 11px 11px",
     transition: "opacity 220ms ease, transform 220ms ease",
     opacity: showControls ? 1 : 0,
     transform: showControls ? "translateY(0)" : "translateY(8px)",
     pointerEvents: showControls ? "auto" : "none",
+    zIndex: 2,
   };
 
   const seekWrapStyle: CSSProperties = {
-    padding: 0,
+    padding: isMobile ? 0 : "0 2px",
     border: 0,
     background: "transparent",
-    backdropFilter: "none",
   };
 
   const seekTopStyle: CSSProperties = {
-    display: "flex",
+    display: isMobile ? "flex" : "none",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: isMobile ? 4 : 8,
-    fontSize: isMobile ? 9 : 10,
-    letterSpacing: "0.16em",
-    textTransform: "uppercase",
-    color: "rgba(255,255,255,0.62)",
+    marginBottom: 5,
+    fontSize: 11,
+    fontWeight: 700,
+    color: "var(--video-player-control)",
   };
 
   const rangeShellStyle: CSSProperties = {
     position: "relative",
     display: "flex",
     alignItems: "center",
+    height: 14,
+    flex: 1,
   };
 
   const rangeTrackStyle: CSSProperties = {
     position: "absolute",
     left: 0,
     right: 0,
-    height: isMobile ? 6 : 8,
+    top: "50%",
+    height: 3,
     borderRadius: 999,
-    background: "rgba(255,255,255,0.16)",
+    background: "var(--video-player-track)",
+    transform: "translateY(-50%)",
+    pointerEvents: "none",
   };
 
   const rangeFillStyle = (width: string, height?: number): CSSProperties => ({
     position: "absolute",
     left: 0,
-    height: height ?? (isMobile ? 6 : 8),
+    top: "50%",
+    height: height ?? 3,
     width,
     borderRadius: 999,
-    background: "linear-gradient(90deg, #8f7cff 0%, #d96dff 50%, #ffb46c 100%)",
-    boxShadow: "0 0 20px rgba(217, 109, 255, 0.45)",
+    background: "#fb174d",
+    boxShadow: "none",
+    transform: "translateY(-50%)",
+    pointerEvents: "none",
   });
 
   const rangeStyle: CSSProperties = {
@@ -443,20 +514,26 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
     WebkitAppearance: "none",
     background: "transparent",
     cursor: "pointer",
-    accentColor: "#d96dff",
+    accentColor: "#fb174d",
     borderRadius: 999,
+    height: 14,
+    padding: 0,
+    border: 0,
+    touchAction: "none",
+    outline: "none",
+  };
+
+  const volumeRangeShellStyle: CSSProperties = {
+    ...rangeShellStyle,
+    flex: "0 0 76px",
   };
 
   const panelStyle: CSSProperties = {
     display: "flex",
-    flexDirection: "column",
-    gap: isMobile ? 0 : 10,
-    padding: isMobile ? "0 0 2px" : 12,
-    borderRadius: isMobile ? 0 : 24,
-    border: isMobile ? 0 : "1px solid rgba(255,255,255,0.1)",
-    background: isMobile ? "transparent" : "rgba(9, 11, 21, 0.6)",
-    backdropFilter: isMobile ? "none" : "blur(18px)",
-    color: "#f5f7ff",
+    flexDirection: "row",
+    alignItems: "center",
+    padding: isMobile ? 0 : "0 2px",
+    color: "var(--video-player-control)",
   };
 
   const rowStyle: CSSProperties = {
@@ -464,13 +541,14 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
     alignItems: "center",
     flexDirection: "row",
     justifyContent: "space-between",
-    gap: isMobile ? 4 : 10,
+    gap: isMobile ? 8 : 10,
+    width: "100%",
   };
 
   const rowGroupStyle: CSSProperties = {
     display: "flex",
     alignItems: "center",
-    gap: isMobile ? 4 : 8,
+    gap: isMobile ? 6 : 8,
     width: "auto",
     minWidth: 0,
   };
@@ -478,39 +556,35 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
   const pillStyle: CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
-    gap: isMobile ? 6 : 8,
-    minHeight: isMobile ? 30 : 38,
-    padding: isMobile ? "0 9px" : "0 12px",
+    gap: 6,
+    minHeight: 34,
+    padding: "0 12px",
     borderRadius: 999,
-    border: isMobile ? 0 : "1px solid rgba(255,255,255,0.1)",
-    background: isMobile ? "transparent" : "rgba(255,255,255,0.08)",
-    width: isMobile ? "fit-content" : undefined,
-    maxWidth: isMobile ? "100%" : undefined,
+    border: 0,
+    background: "var(--video-player-control-bg)",
     flexShrink: 0,
   };
 
   const timeStyle: CSSProperties = {
-    fontSize: isMobile ? 9 : 11,
+    fontSize: 12,
     fontWeight: 700,
-    letterSpacing: "0.08em",
-    color: "rgba(255,255,255,0.92)",
-    paddingLeft: isMobile ? 2 : 0,
+    color: "var(--video-player-control)",
   };
 
   const timeMutedStyle: CSSProperties = {
-    color: "rgba(255,255,255,0.46)",
+    color: "var(--video-player-muted)",
   };
 
   const primaryButtonStyle: CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    width: isMobile ? 34 : 42,
-    height: isMobile ? 34 : 42,
+    width: 36,
+    height: 36,
     borderRadius: 999,
-    color: "#0f1222",
-    background: "linear-gradient(135deg, #fff1a6 0%, #ff9b71 48%, #8f7cff 100%)",
-    boxShadow: "0 12px 26px rgba(0, 0, 0, 0.28)",
+    color: "var(--video-player-control)",
+    background: "var(--video-player-control-bg)",
+    boxShadow: "none",
     border: 0,
     cursor: "pointer",
   };
@@ -519,36 +593,73 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    width: isMobile ? 30 : 36,
-    height: isMobile ? 30 : 36,
+    width: 34,
+    height: 34,
     borderRadius: 999,
-    color: "rgba(255,255,255,0.82)",
-    background: "rgba(255,255,255,0.08)",
-    border: "1px solid rgba(255,255,255,0.08)",
+    color: "var(--video-player-control)",
+    background: "var(--video-player-control-bg)",
+    border: 0,
     cursor: "pointer",
     flexShrink: 0,
   };
 
-  const volumeWrapStyle: CSSProperties = {
-    ...pillStyle,
-    flex: 1,
-    minWidth: 0,
-    width: isMobile ? "auto" : undefined,
-    maxWidth: isMobile ? 124 : 180,
-    justifyContent: "flex-start",
-    paddingLeft: isMobile ? 5 : 8,
-    paddingRight: isMobile ? 8 : 12,
+  const topControlsStyle: CSSProperties = {
+    position: "absolute",
+    top: isMobile ? 10 : 10,
+    right: isMobile ? 10 : 10,
+    display: "flex",
+    alignItems: "center",
+    gap: isMobile ? 10 : 8,
+    zIndex: 3,
+    opacity: showControls ? 1 : 0,
+    pointerEvents: showControls ? "auto" : "none",
+    transition: "opacity 220ms ease",
   };
 
-  const volumeRangeShellStyle: CSSProperties = {
-    ...rangeShellStyle,
-    flex: 1,
-    marginLeft: 2,
+  const topIconButtonStyle: CSSProperties = {
+    ...iconButtonStyle,
+    width: isMobile ? 30 : 28,
+    height: isMobile ? 30 : 28,
+    background: "var(--video-player-control-bg)",
+    backdropFilter: "blur(4px)",
   };
+
+  const settingsMenuStyle: CSSProperties = {
+    position: "absolute",
+    right: isMobile ? 12 : 18,
+    bottom: isMobile ? 52 : 56,
+    zIndex: 4,
+    display: "flex",
+    flexDirection: "column",
+    gap: 2,
+    minWidth: 136,
+    padding: 6,
+    borderRadius: 10,
+    background: "var(--video-player-popup-bg)",
+    color: "var(--video-player-popup-text)",
+    boxShadow: "0 4px 18px rgba(0,0,0,0.4)",
+  };
+
+  const infoPanelStyle: CSSProperties = {
+    position: "absolute",
+    top: 46,
+    right: 12,
+    zIndex: 4,
+    padding: "8px 10px",
+    borderRadius: 8,
+    background: "var(--video-player-popup-bg)",
+    color: "var(--video-player-popup-text)",
+    fontSize: 12,
+    lineHeight: 1.5,
+  };
+
+  const supportsPictureInPicture =
+    typeof document !== "undefined" && document.pictureInPictureEnabled;
 
   return (
     <div
       ref={containerRef}
+      className="modern-video-player"
       style={playerStyle}
       onMouseMove={revealControls}
       onMouseLeave={() => isPlaying && setShowControls(false)}
@@ -560,23 +671,29 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
           appearance: none;
         }
 
+        .modern-video-range:focus-visible {
+          outline: 2px solid #fb174d;
+          outline-offset: 3px;
+          border-radius: 999px;
+        }
+
         .modern-video-range::-webkit-slider-thumb {
           -webkit-appearance: none;
           appearance: none;
           display: block;
           box-sizing: border-box;
-          width: 14px;
-          min-width: 14px;
-          max-width: 14px;
-          height: 14px;
-          min-height: 14px;
-          max-height: 14px;
-          margin-top: -4px;
+          width: 12px;
+          min-width: 12px;
+          max-width: 12px;
+          height: 12px;
+          min-height: 12px;
+          max-height: 12px;
+          margin-top: -4.5px;
           border: none;
           outline: none;
           border-radius: 999px;
-          background: #ffffff;
-          box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
+          background: #fb174d;
+          box-shadow: 0 0 0 2px rgba(251, 23, 77, 0.2);
         }
 
         .modern-video-range::-moz-range-thumb {
@@ -584,18 +701,24 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
           appearance: none;
           display: block;
           box-sizing: border-box;
-          width: 14px;
-          height: 14px;
+          width: 12px;
+          height: 12px;
           border: none;
           outline: none;
           border-radius: 999px;
-          background: #ffffff;
-          box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
+          background: #fb174d;
+          box-shadow: 0 0 0 2px rgba(251, 23, 77, 0.2);
         }
 
-        .modern-video-range::-webkit-slider-runnable-track,
+        .modern-video-range::-webkit-slider-runnable-track {
+          height: 3px;
+          background: transparent;
+          border: none;
+          border-radius: 999px;
+        }
+
         .modern-video-range::-moz-range-track {
-          height: 6px;
+          height: 3px;
           background: transparent;
           border: none;
           border-radius: 999px;
@@ -607,6 +730,14 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
       `}</style>
       {loading ? (
         <div style={loadingStyle}>Loading video...</div>
+      ) : youtubeVideoId ? (
+        <iframe
+          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtubeVideoId)}?controls=1&playsinline=1&rel=0`}
+          title="YouTube video player"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          className="absolute inset-0 h-full w-full border-0"
+        />
       ) : (
         <video
           ref={videoRef}
@@ -632,28 +763,109 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
         />
       )}
 
-      {!loading && !isPlaying ? (
+      {!loading && !youtubeVideoId && !isPlaying ? (
         <button type="button" style={overlayButtonStyle} onClick={togglePlay} aria-label="Play video">
           <span style={playBubbleStyle}>
-            <Play size={34} fill="currentColor" />
+            <Play size={isMobile ? 42 : 46} fill="currentColor" />
           </span>
         </button>
       ) : null}
 
-      {!loading ? (
+      {!loading && !youtubeVideoId ? (
+        <div style={topControlsStyle}>
+          {isMobile ? (
+            <>
+              <button
+                type="button"
+                onClick={toggleCaptions}
+                style={topIconButtonStyle}
+                aria-label="Toggle captions"
+                aria-pressed={isCaptionsEnabled}
+                title="Captions"
+              >
+                <Captions size={20} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSettings((show) => !show)}
+                style={topIconButtonStyle}
+                aria-label="Playback settings"
+                aria-expanded={showSettings}
+                title="Settings"
+              >
+                <Settings size={20} />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowVideoInfo((show) => !show)}
+              style={topIconButtonStyle}
+              aria-label="Video information"
+              aria-expanded={showVideoInfo}
+              title="Video information"
+            >
+              <Info size={19} />
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      {showVideoInfo && !isMobile && !loading && !youtubeVideoId ? (
+        <div style={infoPanelStyle}>
+          <div>Duration: {formatTime(duration)}</div>
+          {videoResolution ? <div>Resolution: {videoResolution}</div> : null}
+        </div>
+      ) : null}
+
+      {showSettings && !loading && !youtubeVideoId ? (
+        <div role="menu" aria-label="Playback speed" style={settingsMenuStyle}>
+          {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+            <button
+              key={rate}
+              type="button"
+              role="menuitemradio"
+              aria-checked={playbackRate === rate}
+              onClick={() => selectPlaybackRate(rate)}
+              style={{
+                width: "100%",
+                padding: "7px 9px",
+                border: 0,
+                borderRadius: 6,
+                background: playbackRate === rate ? "var(--video-player-menu-active)" : "transparent",
+                color: "var(--video-player-popup-text)",
+                textAlign: "left",
+                cursor: "pointer",
+                fontSize: 13,
+              }}
+            >
+              {rate === 1 ? "Normal" : `${rate}×`}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {!loading && !youtubeVideoId ? (
         <div style={controlsStyle}>
           <div style={seekWrapStyle}>
             <div style={seekTopStyle}>
-                <div style={pillStyle}>
-                  <span style={timeStyle}>{formatTime(currentTime)}</span>
-                  <span style={timeMutedStyle}>/</span>
-                  <span style={timeMutedStyle}>{formatTime(duration)}</span>
-                </div>
-                <span style={{ display: "flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
-                  {Math.round(progress)}%
-                </span>
+              <div style={pillStyle}>
+                <span style={timeStyle}>{formatTime(currentTime)}</span>
+                <span style={timeMutedStyle}>/</span>
+                <span style={timeMutedStyle}>{formatTime(duration)}</span>
               </div>
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                style={iconButtonStyle}
+                aria-label={isFullscreen ? "Exit full screen" : "Enter full screen"}
+                title={isFullscreen ? "Exit full screen" : "Full screen"}
+              >
+                {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+              </button>
+            </div>
             <div style={rangeShellStyle}>
+              <div style={rangeTrackStyle} />
               <div style={rangeFillStyle(`${progress}%`)} />
               <input
                 type="range"
@@ -661,9 +873,16 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
                 max="100"
                 value={progress}
                 onChange={handleSeek}
+                onPointerDown={() => {
+                  isSeekingRef.current = true;
+                }}
                 onMouseUp={handleSeekMouseUp}
                 onTouchEnd={handleSeekTouchEnd}
                 onPointerUp={handleSeekPointerUp}
+                onPointerCancel={() => {
+                  isSeekingRef.current = false;
+                }}
+                onKeyUp={(event) => commitSeek(Number.parseFloat(event.currentTarget.value))}
                 style={rangeStyle}
                 className="modern-video-range"
                 aria-label="Seek video"
@@ -671,54 +890,109 @@ export default function ModernVideoPlayer({ src, poster, loading = false, immers
             </div>
           </div>
 
-          <div style={panelStyle}>
-            <div style={rowStyle}>
-              <div style={rowGroupStyle}>
-                <button type="button" onClick={togglePlay} style={primaryButtonStyle} aria-label={isPlaying ? "Pause" : "Play"}>
-                  {isPlaying ? <Pause size={18} /> : <Play size={18} fill="currentColor" />}
-                </button>
+          {!isMobile ? (
+            <div style={{ ...panelStyle, marginTop: 2 }}>
+              <div style={rowStyle}>
+                <div style={rowGroupStyle}>
+                  <button type="button" onClick={togglePlay} style={primaryButtonStyle} aria-label={isPlaying ? "Pause" : "Play"}>
+                    {isPlaying ? (
+                      <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" />
+                        <rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" />
+                      </svg>
+                    ) : (
+                      <Play size={19} fill="currentColor" />
+                    )}
+                  </button>
 
-                {!isMobile ? (
+                  {onPreviousAction || onNextAction ? (
+                    <div style={{ display: "flex", alignItems: "center", gap: 2, padding: 2, borderRadius: 999, background: "var(--video-player-control-bg)" }}>
+                      {onPreviousAction ? (
+                        <button type="button" onClick={onPreviousAction} style={iconButtonStyle} aria-label="Play previous video">
+                          <SkipBack size={19} fill="currentColor" />
+                        </button>
+                      ) : null}
+                      {onNextAction ? (
+                        <button type="button" onClick={onNextAction} style={iconButtonStyle} aria-label="Play next video">
+                          <SkipForward size={19} fill="currentColor" />
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    <button type="button" onClick={toggleMute} style={iconButtonStyle} aria-label={isMuted || volume === 0 ? "Unmute" : "Mute"}>
+                      {isMuted || volume === 0 ? <VolumeX size={19} /> : <Volume2 size={19} />}
+                    </button>
+                    <div style={volumeRangeShellStyle}>
+                      <div style={rangeTrackStyle} />
+                      <div style={rangeFillStyle(`${(isMuted ? 0 : volume) * 100}%`)} />
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={isMuted ? 0 : volume}
+                        onChange={handleVolumeChange}
+                        style={rangeStyle}
+                        className="modern-video-range"
+                        aria-label="Volume"
+                      />
+                    </div>
+                  </div>
+
                   <div style={pillStyle}>
                     <span style={timeStyle}>{formatTime(currentTime)}</span>
                     <span style={timeMutedStyle}>/</span>
                     <span style={timeMutedStyle}>{formatTime(duration)}</span>
                   </div>
-                ) : null}
-              </div>
-
-              <div style={rowGroupStyle}>
-                <div style={volumeWrapStyle}>
-                  <button type="button" onClick={toggleMute} style={iconButtonStyle} aria-label={isMuted || volume === 0 ? "Unmute" : "Mute"}>
-                    {isMuted || volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
-                  </button>
-                  <div style={volumeRangeShellStyle}>
-                    <div style={{ ...rangeTrackStyle, height: 6 }} />
-                    <div style={rangeFillStyle(`${(isMuted ? 0 : volume) * 100}%`, 6)} />
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={isMuted ? 0 : volume}
-                      onChange={handleVolumeChange}
-                      style={rangeStyle}
-                      className="modern-video-range"
-                      aria-label="Volume"
-                    />
-                  </div>
                 </div>
 
-                <button type="button" onClick={restart} style={iconButtonStyle} aria-label="Restart video">
-                  <RotateCcw size={16} />
-                </button>
-
-                <button type="button" onClick={toggleFullscreen} style={iconButtonStyle} aria-label={isFullscreen ? "Exit full screen" : "Enter full screen"}>
-                  {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
-                </button>
+                <div style={rowGroupStyle}>
+                  <button
+                    type="button"
+                    onClick={toggleCaptions}
+                    style={{ ...iconButtonStyle, color: isCaptionsEnabled ? "#fb174d" : "var(--video-player-control)" }}
+                    aria-label="Toggle captions"
+                    aria-pressed={isCaptionsEnabled}
+                    title="Captions"
+                  >
+                    <Captions size={19} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSettings((show) => !show)}
+                    style={iconButtonStyle}
+                    aria-label="Playback settings"
+                    aria-expanded={showSettings}
+                    title="Settings"
+                  >
+                    <Settings size={19} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={togglePictureInPicture}
+                    style={iconButtonStyle}
+                    aria-label="Picture in picture"
+                    title="Picture in picture"
+                    disabled={!supportsPictureInPicture}
+                  >
+                    <PictureInPicture2 size={19} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleFullscreen}
+                    style={iconButtonStyle}
+                    aria-label={isFullscreen ? "Exit full screen" : "Enter full screen"}
+                    title={isFullscreen ? "Exit full screen" : "Full screen"}
+                  >
+                    {isFullscreen ? <Minimize size={19} /> : <Maximize size={19} />}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          ) : null}
+
         </div>
       ) : null}
     </div>

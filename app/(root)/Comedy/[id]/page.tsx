@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, use, useRef, useCallback } from "react";
+import React, { useState, useEffect, use, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import ComedyDirectoryList, { type ComedyDirectoryItem } from '@/components/ComedyDirectoryList';
 import ModernVideoPlayer from '@/components/ModernVideoPlayer';
 import { ArrowLeft, Share2, Download, Check } from "lucide-react";
@@ -18,6 +19,8 @@ type StorageItem = {
   duration?: string;
   views?: string;
   thumbnail?: string;
+  thumbnail_url?: string;
+  thumbnailUrl?: string;
   file_url?: string;
   url?: string;
 };
@@ -25,6 +28,7 @@ type StorageItem = {
 export default function ComedyVideoPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
   const { id } = resolvedParams;
+  const router = useRouter();
 
 
   const [playlist, setPlaylist] = useState<PlaylistItem[]>([]);
@@ -38,7 +42,6 @@ export default function ComedyVideoPage({ params }: { params: Promise<{ id: stri
   const [isMobileView, setIsMobileView] = useState<boolean | null>(null);
   const [chromeHidden, setChromeHidden] = useState(false);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
-  const [videoAspect, setVideoAspect] = useState(16 / 9);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(max-width: 639px)');
@@ -46,16 +49,6 @@ export default function ComedyVideoPage({ params }: { params: Promise<{ id: stri
     update();
     mediaQuery.addEventListener('change', update);
     return () => mediaQuery.removeEventListener('change', update);
-  }, []);
-
-  const aspect = videoAspect || 16 / 9;
-  const playerColSpan = aspect >= 1.6 ? 9 : aspect >= 1.3 ? 8 : aspect >= 1 ? 7 : 5;
-  const listColSpan = 12 - playerColSpan;
-  const playerColumnClass = { 9: 'lg:col-span-9', 8: 'lg:col-span-8', 7: 'lg:col-span-7', 5: 'lg:col-span-5' }[playerColSpan];
-  const listColumnClass = { 3: 'lg:col-span-3', 4: 'lg:col-span-4', 5: 'lg:col-span-5', 7: 'lg:col-span-7' }[listColSpan];
-
-  const handleVideoRatio = useCallback((width: number, height: number) => {
-    if (width > 0 && height > 0) setVideoAspect(width / height);
   }, []);
 
   useEffect(() => {
@@ -99,11 +92,11 @@ export default function ComedyVideoPage({ params }: { params: Promise<{ id: stri
               return {
                 id: String(item.id),
                 title: item.title || item.name || itemUrl.split("/").pop() || "Audio File",
-                comedian: item.artist || item.comedian || "Media Track",
-                duration: item.duration || "--:--",
-                views: item.views || "Audio Stream",
+                comedian: item.artist || item.comedian || "",
+                duration: item.duration || "",
+                views: item.views || "",
                 fileUrl: itemUrl,
-                thumbnail: item.thumbnail,
+                thumbnail: item.thumbnail || item.thumbnail_url || item.thumbnailUrl,
               };
             })
             .filter((item) => item.fileUrl.startsWith(basePath));
@@ -132,12 +125,23 @@ export default function ComedyVideoPage({ params }: { params: Promise<{ id: stri
     }
   };
 
-  const handleVideoEnded = () => {
+  const openVideoPage = (item: PlaylistItem) => {
+    if (item.fileUrl) {
+      router.push(`/video/${encodeURIComponent(item.id)}`);
+    }
+  };
+
+  const selectAdjacentVideo = (direction: -1 | 1) => {
     if (!activeItem || playlist.length === 0) return;
     const currentIndex = playlist.findIndex((item) => item.id === activeItem.id);
-    if (currentIndex !== -1 && currentIndex < playlist.length - 1) {
-      selectVideo(playlist[currentIndex + 1]);
+    const nextIndex = currentIndex + direction;
+    if (currentIndex !== -1 && nextIndex >= 0 && nextIndex < playlist.length) {
+      selectVideo(playlist[nextIndex]);
     }
+  };
+
+  const handleVideoEnded = () => {
+    selectAdjacentVideo(1);
   };
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -317,20 +321,20 @@ export default function ComedyVideoPage({ params }: { params: Promise<{ id: stri
 
 
   return (
-    <main className="mt-1 flex min-h-screen flex-col text-Eltext p-0 font-sans sm:p-6" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
-      <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-0 lg:grid-cols-12">
+    <main className="mt-1 flex min-h-screen flex-col text-Eltext p-0 font-sans sm:p-0 lg:bg-[#0f0f0f] lg:p-2 lg:text-white" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
+      <div className="mx-auto grid w-full max-w-none flex-1 grid-cols-1 items-start gap-0 lg:grid-cols-12 lg:gap-4">
 
       {/* Sticky Video Section on desktop screens only */}
-      <section className={`flex h-[100dvh] w-full flex-col gap-1.5 sm:h-auto sm:top-20 lg:sticky lg:top-16 ${playerColumnClass} lg:h-fit lg:pb-2`}>
-          <div className="relative min-h-0 flex-1 sm:h-auto sm:flex-none lg:flex-initial">
+      <section className="flex w-full flex-col gap-1.5 lg:sticky lg:top-2 lg:col-span-9 lg:h-fit lg:pb-2">
+          <div className="relative min-w-0">
             <ModernVideoPlayer
               src={videoSrc}
               loading={loading}
-              immersive={isMobileView === true}
+              onPreviousAction={() => selectAdjacentVideo(-1)}
+              onNextAction={() => selectAdjacentVideo(1)}
               onEndedAction={handleVideoEnded}
               onSurfaceAction={handlePlayerSurface}
               onPlayStateChange={setIsVideoPlaying}
-              onRatioAction={handleVideoRatio}
             />
 
             {isMobileView === true ? (
@@ -375,8 +379,8 @@ export default function ComedyVideoPage({ params }: { params: Promise<{ id: stri
         items={playlist}
         activeItemId={activeItem?.id ?? null}
         loading={loading}
-        className={listColumnClass}
-        onSelectAction={selectVideo}
+        className="lg:col-span-3"
+        onSelectAction={openVideoPage}
         onShareAction={handleShareItem}
       />
 
