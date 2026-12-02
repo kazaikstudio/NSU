@@ -29,7 +29,12 @@ export async function startDirectUrlDownload(options: {
   const headers: Record<string, string> = {};
   if (hasPartial) headers['Range'] = `bytes=${offset}-`;
 
-  const response = await fetch(`${DIRECT_URL_API}?url=${encodeURIComponent(sourceUrl)}`, {
+  const source = new URL(sourceUrl, window.location.href);
+  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').replace(/\/$/, '');
+  const requestUrl = source.origin === window.location.origin
+    ? source.toString()
+    : `${basePath}${DIRECT_URL_API}?url=${encodeURIComponent(source.toString())}`;
+  const response = await fetch(requestUrl, {
     signal,
     headers,
     cache: 'no-store',
@@ -41,6 +46,9 @@ export async function startDirectUrlDownload(options: {
 
   const resumed = response.status === 206 && hasPartial;
   const contentType = response.headers.get('content-type') || 'application/octet-stream';
+  if (/text\/html|text\/plain|application\/json/i.test(contentType)) {
+    throw new Error('Download failed: the server returned a page instead of a media file.');
+  }
   const headerFileName = response.headers.get('X-NSU-Filename');
   const contentDispositionFileName = response.headers.get('content-disposition')
     ?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1];

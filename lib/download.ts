@@ -76,6 +76,44 @@ export function buildDirectDownloadFilename(filename: string) {
   return `${brandedName || 'Nollstudios.org'}${extension}`;
 }
 
+export function buildMediaDownloadFilename(
+  title: string,
+  sourceUrl: string,
+  contentType = '',
+  fallbackFilename = '',
+) {
+  const extensionsByType: Record<string, string> = {
+    'image/avif': '.avif',
+    'image/gif': '.gif',
+    'image/jpeg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'video/mp4': '.mp4',
+    'video/quicktime': '.mov',
+    'video/webm': '.webm',
+    'video/x-matroska': '.mkv',
+  };
+  const extensions = /\.(?:avif|gif|jpe?g|png|webp|mp4|m4v|mov|webm|mkv)$/i;
+  const mimeType = contentType.split(';', 1)[0].trim().toLowerCase();
+  let urlPath = sourceUrl;
+
+  try {
+    urlPath = new URL(sourceUrl, getSiteBaseUrl()).pathname;
+  } catch {
+    // Keep the provided path as a filename hint.
+  }
+
+  const extension =
+    extensionsByType[mimeType] ||
+    urlPath.match(extensions)?.[0] ||
+    fallbackFilename.match(extensions)?.[0] ||
+    '';
+  const safeTitle = sanitizeDownloadFilename(title).trim() || 'download';
+  const titleWithoutExtension = extension ? safeTitle.replace(extensions, '') : safeTitle;
+
+  return buildDirectDownloadFilename(`${titleWithoutExtension}${extension}`);
+}
+
 export function inferDownloadCategoryFromFilename(filename: string): DownloadCategory {
   const extension = filename.split('.').pop()?.toLowerCase() ?? '';
   const audioExtensions = ['mp3', 'wav', 'm4a', 'aac', 'flac', 'opus', 'ogg'];

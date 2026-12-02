@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
 import ModernVideoPlayer from "@/components/ModernVideoPlayer";
 import WatchRecommendations from "@/components/WatchRecommendations";
+import { startDirectUrlDownload } from "@/lib/direct-url-download";
+import { buildMediaDownloadFilename } from "@/lib/download";
 import { getStoredThumbnailUrl } from "@/lib/media-url";
 import {
   getStorageHomepageCategory,
@@ -53,6 +55,8 @@ export default function UploadedVideoWatch({ videoId }: { videoId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,6 +65,14 @@ export default function UploadedVideoWatch({ videoId }: { videoId: string }) {
       try {
         setLoading(true);
         setError("");
+
+        if (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1") {
+          const { loadStaticDashboardData } = await import("@/lib/static-dashboard-data");
+          const data = await loadStaticDashboardData();
+          const storedVideos = (data.storageItems as unknown[]).filter(isStorageMedia);
+          setVideos(storedVideos);
+          return;
+        }
 
         const response = await fetch("/api/dashboard/storage", {
           cache: "no-store",
@@ -92,6 +104,66 @@ export default function UploadedVideoWatch({ videoId }: { videoId: string }) {
     const adjacentVideo = videos[currentVideoIndex + direction];
     if (adjacentVideo) {
       router.push(`/video/${encodeURIComponent(String(adjacentVideo.id))}`);
+    }
+  };
+  const handleDownload = async (item: StorageMedia) => {
+    const sourceUrl = new URL(item.file_url, window.location.href).toString();
+    const fileName = buildMediaDownloadFilename(item.title || "video", sourceUrl);
+    setIsDownloading(true);
+    setDownloadError("");
+    window.dispatchEvent(new CustomEvent("nsu-download-status", {
+      detail: { status: "downloading", title: fileName, fileName, progress: 0, downloadedBytes: 0 },
+    }));
+
+    try {
+      const { blob, contentType, serverFileName } = await startDirectUrlDownload({
+        sourceUrl,
+        onProgress: ({ downloadedBytes, totalBytes, progress }) => {
+          window.dispatchEvent(new CustomEvent("nsu-download-status", {
+            detail: {
+              status: "downloading",
+              title: fileName,
+              fileName,
+              progress,
+              downloadedBytes,
+              totalBytes,
+            },
+          }));
+        },
+      });
+      const downloadFileName = buildMediaDownloadFilename(
+        item.title || "video",
+        sourceUrl,
+        contentType,
+        serverFileName,
+      );
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = downloadFileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      window.dispatchEvent(new CustomEvent("nsu-download-status", {
+        detail: {
+          status: "done",
+          title: downloadFileName,
+          fileName: downloadFileName,
+          progress: 100,
+          downloadedBytes: blob.size,
+          totalBytes: blob.size,
+        },
+      }));
+    } catch (downloadFailure) {
+      console.error("Video download failed:", downloadFailure);
+      const message = downloadFailure instanceof Error ? downloadFailure.message : "Unable to download this video.";
+      setDownloadError(message);
+      window.dispatchEvent(new CustomEvent("nsu-download-status", {
+        detail: { status: "error", title: fileName, fileName, progress: 0 },
+      }));
+    } finally {
+      setIsDownloading(false);
     }
   };
   const recommendations = useMemo(
@@ -167,17 +239,19 @@ export default function UploadedVideoWatch({ videoId }: { videoId: string }) {
                   <ArrowLeft size={15} aria-hidden="true" />
                   Back
                 </Link>
-                <a
-                  href={video.file_url}
-                  download
+                <button
+                  type="button"
+                  onClick={() => void handleDownload(video)}
+                  disabled={isDownloading}
                   className="inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-black/5 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-black/10 dark:bg-white/10 dark:text-white dark:hover:bg-white/20 sm:flex-none sm:px-4 sm:text-sm"
                 >
                   <Download size={15} aria-hidden="true" />
-                  Download
-                </a>
+                  {isDownloading ? "Downloading..." : "Download"}
+                </button>
               </div>
             </div>
           ) : null}
+          {downloadError ? <p role="alert" className="mt-2 text-sm text-red-500">{downloadError}</p> : null}
         </section>
 
         {video ? (

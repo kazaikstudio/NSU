@@ -418,18 +418,12 @@ function PublicArtistDetailPageContent() {
         </div>
 
         {/* Stats Row */}
-        <div className="mt-5 mx-auto grid w-full max-w-3xl grid-cols-3 gap-2 border-t border-card1/10 pt-4 text-center sm:mx-0 sm:mt-8 sm:grid-cols-3 sm:gap-3 sm:pt-6 sm:text-left">
+        <div className="mt-5 mx-auto grid w-full max-w-3xl grid-cols-2 gap-2 border-t border-card1/10 pt-4 text-center sm:mx-0 sm:mt-8 sm:grid-cols-2 sm:gap-3 sm:pt-6 sm:text-left">
           <div className="min-w-0 rounded-xl border border-card1/10 bg-cardcl/45 px-2.5 py-3 shadow-sm backdrop-blur-sm sm:px-4 sm:py-3.5">
             <span className="block truncate text-lg font-black leading-none text-primary xs:text-xl sm:text-2xl">
               {artist.tracksCount || tracks.length}
             </span>
             <span className="mt-1.5 block truncate text-[10px] font-medium text-secondry sm:text-xs">Tracks</span>
-          </div>
-          <div className="min-w-0 rounded-xl border border-card1/10 bg-cardcl/45 px-2.5 py-3 shadow-sm backdrop-blur-sm sm:px-4 sm:py-3.5">
-            <span className="block truncate text-lg font-black leading-none text-primary xs:text-xl sm:text-2xl">
-              {formatNumber(artist.followers)}
-            </span>
-            <span className="mt-1.5 block truncate text-[10px] font-medium text-secondry sm:text-xs">Following</span>
           </div>
           <div className="min-w-0 rounded-xl border border-cyan-400/20 bg-cyan-500/8 px-2.5 py-3 shadow-sm shadow-cyan-400/5 backdrop-blur-sm sm:px-4 sm:py-3.5">
             <span className="block truncate text-lg font-black leading-none text-cyan-400 xs:text-xl sm:text-2xl">

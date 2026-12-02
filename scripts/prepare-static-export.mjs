@@ -19,13 +19,27 @@ const backupDir = resolve(root, ".static-export-source");
 const excluded = ["app/api", "app/uploads"];
 const staticDbDir = "public/db";
 
+function getStaticVideoParams() {
+  const storageFile = join(root, "db", "storage_items.json");
+  if (!existsSync(storageFile)) return [{ id: "dQw4w9WgXcQ" }];
+
+  const data = JSON.parse(readFileSync(storageFile, "utf8"));
+  const rows = Array.isArray(data?.rows) ? data.rows : [];
+  const ids = rows
+    .filter((row) => String(row?.type || "").toLowerCase() !== "image")
+    .map((row) => String(row?.id || ""))
+    .filter((id) => /^[a-zA-Z0-9_-]{1,128}$/.test(id));
+
+  return [...new Set(["dQw4w9WgXcQ", ...ids])].map((id) => ({ id }));
+}
+
 const patches = [
   {
     file: "app/(root)/video/[id]/page.tsx",
     replacements: [
       ['export const dynamic = "force-dynamic";', 'export const dynamic = "force-static";'],
       ["export const dynamicParams = true;", "export const dynamicParams = false;"],
-      ["return [];", 'return [{ id: "dQw4w9WgXcQ" }];'],
+      ["return [];", `return ${JSON.stringify(getStaticVideoParams())};`],
     ],
   },
   {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildAudioDownloadName, getAudioDownloadThumbnailUrl } from './download';
+import { buildAudioDownloadName, buildMediaDownloadFilename, getAudioDownloadThumbnailUrl } from './download';
 import { getStoredThumbnailUrl } from './media-url';
 
 test('audio download names use the title and artist, never the source file name', () => {
@@ -29,6 +29,20 @@ test('audio download names always normalize to mp3 output', () => {
   assert.equal(
     buildAudioDownloadName('Abiri', 'SUZZ', 'm4a'),
     'Abiri By artist = SUZZ (Nollstudios.org).mp3',
+  );
+});
+
+test('video download names use the title and preserve the media extension', () => {
+  assert.equal(
+    buildMediaDownloadFilename('Phone Call', '/api/uploads/videos/original-name.mp4', 'video/mp4'),
+    'Phone Call (Nollstudios.org).mp4',
+  );
+});
+
+test('picture download names infer the file extension from the response type', () => {
+  assert.equal(
+    buildMediaDownloadFilename('Studio Portrait', '/api/uploads/image', 'image/jpeg'),
+    'Studio Portrait (Nollstudios.org).jpg',
   );
 });
 

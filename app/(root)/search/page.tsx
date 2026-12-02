@@ -2,11 +2,14 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
+import Link from 'next/link'
 import Image from 'next/image'
-import { Mic, MicOff, Music2, Video, Search, Mic2, ChevronRight } from 'lucide-react'
+import { Mic, MicOff, Music2, Video, ImageIcon, Search, Mic2, ChevronRight } from 'lucide-react'
 import DockBar from '@/components/DockBar'
 import AudioRow from '@/components/AudioRow'
 import { playerTrackFor } from '@/lib/audio-player'
+import { loadStaticAudioData, loadStaticDashboardData } from '@/lib/static-dashboard-data'
+import { searchStaticMedia, type StaticSearchArtist, type StaticSearchStorageItem, type StaticSearchTrack } from '@/lib/static-media-search'
 
 function getPlayableAudioUrl(url: string) {
   const match = url.match(/[?&]id=([^&]+)/)
@@ -59,11 +62,25 @@ interface SearchArtist {
   profileUrl?: string | null
 }
 
+interface SearchPicture {
+  id: string
+  title: string
+  thumbnail: string
+  date: string
+  url: string
+}
+
 interface SearchResponse {
   tracks?: AudioTrack[]
   artists?: SearchArtist[]
   videos?: SearchVideo[]
+  pictures?: SearchPicture[]
   dbAvailable?: boolean
+}
+
+interface StaticSearchData {
+  audio: Awaited<ReturnType<typeof loadStaticAudioData>>
+  dashboard: Awaited<ReturnType<typeof loadStaticDashboardData>>
 }
 
 interface SpeechRecognitionResultItem {
@@ -121,6 +138,7 @@ function SearchClient() {
   const [tracks, setTracks] = useState<AudioTrack[]>([])
   const [artists, setArtists] = useState<SearchArtist[]>([])
   const [videos, setVideos] = useState<SearchVideo[]>([])
+  const [pictures, setPictures] = useState<SearchPicture[]>([])
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isListening, setIsListening] = useState(false)
@@ -129,6 +147,7 @@ function SearchClient() {
   const debounceRef = useRef<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const lastPushedQueryRef = useRef(initialQuery)
+  const staticSearchDataRef = useRef<Promise<StaticSearchData> | null>(null)
 
   useEffect(() => {
     const win = window as unknown as WindowWithSpeech
@@ -189,6 +208,7 @@ function SearchClient() {
         setTracks([])
         setArtists([])
         setVideos([])
+        setPictures([])
         setResultsQuery('')
         setSearching(false)
         setError(null)
@@ -224,18 +244,46 @@ function SearchClient() {
 
       void (async () => {
         try {
-          const response = await fetch(`/api/search?q=${encodeURIComponent(normalized)}`, {
-            cache: 'no-store',
-            signal: controller.signal,
-          })
-          if (controller.signal.aborted || !response.ok) return
-
-          const data = (await response.json()) as SearchResponse
+          let data: SearchResponse
+          if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
+            if (!staticSearchDataRef.current) {
+              staticSearchDataRef.current = Promise.all([
+                loadStaticAudioData(),
+                loadStaticDashboardData(),
+              ]).then(([audio, dashboard]) => ({ audio, dashboard }))
+            }
+            const { audio: audioData, dashboard: dashboardData } = await staticSearchDataRef.current
+            const artists = dashboardData.artists.flatMap((artist): StaticSearchArtist[] => {
+              if (typeof artist.id !== 'string' || typeof artist.name !== 'string') return []
+              return [{
+                id: artist.id,
+                name: artist.name,
+                genre: typeof artist.genre === 'string' ? artist.genre : '',
+                tracksCount: Number(artist.tracksCount || 0),
+                status: typeof artist.status === 'string' ? artist.status : 'Active',
+                profileUrl: typeof artist.profileUrl === 'string' ? artist.profileUrl : null,
+              }]
+            })
+            data = searchStaticMedia(normalized, {
+              tracks: audioData.tracks as StaticSearchTrack[],
+              audioStorageItems: audioData.storageItems as StaticSearchStorageItem[],
+              artists,
+              storageItems: dashboardData.storageItems as StaticSearchStorageItem[],
+            })
+          } else {
+            const response = await fetch(`/api/search?q=${encodeURIComponent(normalized)}`, {
+              cache: 'no-store',
+              signal: controller.signal,
+            })
+            if (controller.signal.aborted || !response.ok) return
+            data = (await response.json()) as SearchResponse
+          }
           if (controller.signal.aborted) return
 
           setTracks(data.tracks ?? [])
           setArtists(data.artists ?? [])
           setVideos(data.videos ?? [])
+          setPictures(data.pictures ?? [])
           setResultsQuery(normalized)
           setError(null)
         } catch (err) {
@@ -302,7 +350,7 @@ function SearchClient() {
 
   const resultsMatch = resultsQuery === query.trim()
   const hasResults =
-    tracks.length > 0 || artists.length > 0 || videos.length > 0
+    tracks.length > 0 || artists.length > 0 || videos.length > 0 || pictures.length > 0
 
   const artistCountText = useMemo(
     () => `${tracks.length}${artists.length > 0 ? ` · ${artists.length} artist${artists.length === 1 ? '' : 's'}` : ''}`,
@@ -333,10 +381,10 @@ function SearchClient() {
       <div className="mx-auto max-w-3xl px-4 pt-8 pb-6 text-center sm:pt-12 sm:pb-8">
         <p className="text-[10px] xs:text-[11px] sm:text-xs font-bold uppercase tracking-[0.3em] text-rose-400 mb-2">Discover</p>
         <h2 className="text-2xl xs:text-3xl sm:text-5xl font-black tracking-tight text-primary leading-tight">
-          Audio <span className="text-rose-400">&</span> Videos
+          Audio, Videos <span className="text-rose-400">&</span> Pictures
         </h2>
         <p className="mt-2 sm:mt-3 text-xs xs:text-sm sm:text-base text-secondry max-w-md mx-auto">
-          Search tracks, artists, and videos all in one place.
+          Search audio, video, and picture files across the whole site.
         </p>
 
         {/* Search bar + mic */}
@@ -349,7 +397,7 @@ function SearchClient() {
               type="text"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Type a song, artist, or video…"
+              placeholder="Search songs, videos, pictures, or artists…"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
@@ -382,7 +430,7 @@ function SearchClient() {
         ) : query.trim() === '' ? (
           <div className="flex flex-col items-center gap-3 rounded-3xl border border-dashed border-card1/20 bg-cardcl/40 py-20 text-center backdrop-blur-sm">
             <Search className="h-8 w-8 text-secondry/40" />
-            <p className="text-xs sm:text-sm text-secondry">Start typing to search across audio and video content.</p>
+            <p className="text-xs sm:text-sm text-secondry">Start typing to search audio, videos, and pictures.</p>
           </div>
         ) : searching || !resultsMatch ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-card1/20 bg-cardcl/40 py-20 text-center backdrop-blur-sm">
@@ -448,7 +496,7 @@ function SearchClient() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {artists.map((artist) => (
-                    <a
+                    <Link
                       key={artist.id}
                       href={`/artist?id=${encodeURIComponent(artist.id)}`}
                       className="group flex items-center gap-3 rounded-2xl border border-card1/15 bg-cardcl/60 px-4 py-3 backdrop-blur-sm transition hover:border-navlink/30 hover:shadow-lg hover:shadow-navlink/5"
@@ -470,7 +518,7 @@ function SearchClient() {
                         </span>
                       </div>
                       <ChevronRight size={16} className="shrink-0 text-secondry/25 group-hover:text-navlink/60 group-hover:translate-x-0.5 transition-all duration-200" />
-                    </a>
+                    </Link>
                   ))}
                 </div>
               </section>
@@ -491,9 +539,9 @@ function SearchClient() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                   {videos.map((video) => (
-                    <a
+                    <Link
                       key={video.id}
-                      href={`/Comedy/${encodeURIComponent(video.id)}`}
+                      href={`/video/${encodeURIComponent(video.id)}`}
                       className="group flex flex-col rounded-2xl border border-card1/15 bg-cardcl/60 overflow-hidden backdrop-blur-sm transition hover:border-amber-400/30 hover:shadow-lg hover:shadow-amber-400/5"
                     >
                       <div className="relative h-44 sm:h-48 overflow-hidden bg-black">
@@ -515,7 +563,48 @@ function SearchClient() {
                           {video.views ? <> · {video.views.toLocaleString()} views</> : null}
                         </p>
                       </div>
-                    </a>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Picture results */}
+            {pictures.length > 0 && (
+              <section>
+                <div className="flex items-center gap-3 mb-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-400/10">
+                    <ImageIcon className="h-4 w-4 text-sky-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xs sm:text-sm font-bold text-primary">Pictures</h3>
+                    <p className="text-[10px] sm:text-[11px] text-secondry">{pictures.length} result{pictures.length === 1 ? '' : 's'}</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                  {pictures.map((picture) => (
+                    <Link
+                      key={picture.id}
+                      href={`/pictures?image=${encodeURIComponent(picture.id)}`}
+                      className="group overflow-hidden rounded-2xl border border-card1/15 bg-cardcl/60 backdrop-blur-sm transition hover:border-sky-400/30 hover:shadow-lg hover:shadow-sky-400/5"
+                    >
+                      <div className="relative h-36 overflow-hidden bg-black sm:h-48">
+                        <Image
+                          src={picture.thumbnail}
+                          alt={picture.title}
+                          fill
+                          unoptimized
+                          className="object-cover transition duration-300 group-hover:scale-105"
+                        />
+                      </div>
+                      <div className="p-3">
+                        <p className="truncate text-xs font-semibold text-primary">{picture.title}</p>
+                        <p className="mt-1 text-[10px] text-secondry">
+                          {picture.date ? formatVideoDate(picture.date) : 'Picture'}
+                        </p>
+                      </div>
+                    </Link>
                   ))}
                 </div>
               </section>

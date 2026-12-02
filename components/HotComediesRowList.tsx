@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Download } from 'lucide-react';
 import { registerClientDownload } from '@/lib/download-controls';
 import { extractStoredFileId } from '@/lib/media-url';
-import { sanitizeDownloadFilename } from '@/lib/download';
+import { buildMediaDownloadFilename } from '@/lib/download';
 
 type HotComedyItem = {
   id: string;
@@ -28,12 +28,17 @@ export default function HotComediesRowList({ items, onOpenAction }: HotComediesR
     const safeTitle = (item.title || 'download').trim() || 'download';
     const fileUrl = item.fileUrl || '';
     const fileId = extractStoredFileId(fileUrl);
-    const originalFileName = `${sanitizeDownloadFilename(safeTitle) || 'download'}.mp4`;
     const downloadUrl = fileId ? `/api/dashboard/media/${encodeURIComponent(fileId)}?download=1` : fileUrl;
 
-    const dispatchStatus = (status: 'downloading' | 'done' | 'error', progress?: number, downloadedBytes?: number, totalBytes?: number) => {
+    const dispatchStatus = (
+      status: 'downloading' | 'done' | 'error',
+      progress?: number,
+      downloadedBytes?: number,
+      totalBytes?: number,
+      title = safeTitle,
+    ) => {
       window.dispatchEvent(new CustomEvent('nsu-download-status', {
-        detail: { status, title: safeTitle, progress, downloadedBytes, totalBytes },
+        detail: { status, title, progress, downloadedBytes, totalBytes },
       }));
     };
 
@@ -87,14 +92,19 @@ export default function HotComediesRowList({ items, onOpenAction }: HotComediesR
       const anchor = document.createElement('a');
       const objectUrl = URL.createObjectURL(blob);
       anchor.href = objectUrl;
-      anchor.download = originalFileName;
+      const fileName = buildMediaDownloadFilename(
+        safeTitle,
+        fileUrl,
+        response.headers.get('content-type') || '',
+      );
+      anchor.download = fileName;
       anchor.style.display = 'none';
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 
-      dispatchStatus('done', 100, loaded, total || loaded);
+      dispatchStatus('done', 100, loaded, total || loaded, fileName);
     } catch (error) {
       if (downloadControl.isCancelled() || (error instanceof Error && error.name === 'AbortError')) return;
       console.error('Download failed:', error);

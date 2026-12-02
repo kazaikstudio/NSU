@@ -6,7 +6,7 @@ import type { MouseEvent } from 'react';
 import { ChevronDown, Download, Flame, Play, Share2 } from 'lucide-react';
 import { registerClientDownload } from '@/lib/download-controls';
 import { extractStoredFileId } from '@/lib/media-url';
-import { sanitizeDownloadFilename } from '@/lib/download';
+import { buildMediaDownloadFilename } from '@/lib/download';
 
 export type ComedyDirectoryItem = {
   id: string;
@@ -55,7 +55,6 @@ export default function ComedyDirectoryList({
     event.stopPropagation();
 
     const safeTitle = (item.title || 'download').trim() || 'download';
-    const fallbackFileName = `${sanitizeDownloadFilename(safeTitle) || 'download'}.mp4`;
 
     const getDownloadUrl = (fileUrl: string) => {
       const fileId = extractStoredFileId(fileUrl);
@@ -117,15 +116,20 @@ export default function ComedyDirectoryList({
       const anchor = document.createElement('a');
       const objectUrl = URL.createObjectURL(blob);
       anchor.href = objectUrl;
-      anchor.download = fallbackFileName;
+      anchor.download = buildMediaDownloadFilename(
+        safeTitle,
+        item.fileUrl,
+        response.headers.get('content-type') || '',
+      );
       anchor.style.display = 'none';
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(objectUrl);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 
+      const fileName = anchor.download;
       window.dispatchEvent(new CustomEvent('nsu-download-status', {
-        detail: { status: 'done', title: safeTitle, progress: 100, downloadedBytes: loaded, totalBytes: total || loaded },
+        detail: { status: 'done', title: fileName, progress: 100, downloadedBytes: loaded, totalBytes: total || loaded },
       }));
     } catch (error) {
       if (downloadControl.isCancelled() || (error instanceof Error && error.name === 'AbortError')) return;

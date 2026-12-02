@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
 import {
   ArrowLeft,
@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import DockBar from '../../../components/DockBar'
 import { startDirectUrlDownload } from '@/lib/direct-url-download'
-import { buildDirectDownloadFilename } from '@/lib/download'
+import { buildMediaDownloadFilename } from '@/lib/download'
 import { isImageStorageItem } from '@/lib/storage-items'
 
 const SAVED_LIKES_KEY = 'nsu-gallery-likes'
@@ -108,8 +108,6 @@ function ImageGalleryGrid() {
   const [filterLikedOnly, setFilterLikedOnly] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null)
-  const touchStartY = useRef<number | null>(null)
-  const ignoreNextTap = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -129,12 +127,16 @@ function ImageGalleryGrid() {
         }
 
         if (!cancelled) {
-          setImages(items.filter(isImageStorageItem).map((item) => ({
-            id: item.id,
+          const loadedImages = items.filter(isImageStorageItem).map((item) => ({
+            id: String(item.id),
             url: item.file_url,
             title: item.title,
             createdAt: item.created_at,
-          })))
+          }))
+          setImages(loadedImages)
+          const selectedImageId = new URLSearchParams(window.location.search).get('image')
+          const linkedImage = loadedImages.find((image) => image.id === selectedImageId)
+          if (linkedImage) setSelectedImage(linkedImage)
         }
       } catch (loadError) {
         if (!cancelled) {
@@ -168,10 +170,10 @@ function ImageGalleryGrid() {
     setError('')
 
     const absoluteUrl = new URL(item.url, window.location.href).toString()
-    const fallbackName = new URL(absoluteUrl).pathname.split('/').pop() || `${item.title.toLowerCase().replace(/\s+/g, '-')}.jpg`
+    const initialFileName = buildMediaDownloadFilename(item.title, absoluteUrl)
     emitDownloadHistory({
       status: 'downloading',
-      title: fallbackName,
+      title: initialFileName,
       progress: 0,
       downloadedBytes: 0,
       paused: false,
@@ -180,12 +182,12 @@ function ImageGalleryGrid() {
 
     let serverFileName: string | undefined
     try {
-      const { blob, serverFileName: serverProvidedName } = await startDirectUrlDownload({
+      const { blob, contentType, serverFileName: serverProvidedName } = await startDirectUrlDownload({
         sourceUrl: absoluteUrl,
         onProgress: ({ downloadedBytes, totalBytes, progress }) => {
           emitDownloadHistory({
             status: 'downloading',
-            title: buildDirectDownloadFilename(serverFileName || fallbackName),
+            title: initialFileName,
             progress,
             downloadedBytes,
             totalBytes: totalBytes ?? downloadedBytes,
@@ -196,14 +198,15 @@ function ImageGalleryGrid() {
       })
       serverFileName = serverProvidedName
 
-      const downloadFileName = buildDirectDownloadFilename(serverFileName || fallbackName)
+      const downloadFileName = buildMediaDownloadFilename(item.title, absoluteUrl, contentType, serverFileName)
       const anchor = document.createElement('a')
-      anchor.href = URL.createObjectURL(blob)
+      const objectUrl = URL.createObjectURL(blob)
+      anchor.href = objectUrl
       anchor.download = downloadFileName
       document.body.appendChild(anchor)
       anchor.click()
       anchor.remove()
-      URL.revokeObjectURL(anchor.href)
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
 
       emitDownloadHistory({
         status: 'done',
@@ -218,7 +221,7 @@ function ImageGalleryGrid() {
       if (downloadError instanceof Error && downloadError.name === 'AbortError') {
         emitDownloadHistory({
           status: 'downloading',
-          title: buildDirectDownloadFilename(serverFileName || fallbackName),
+          title: buildMediaDownloadFilename(item.title, absoluteUrl, '', serverFileName),
           paused: true,
           sourceUrl: absoluteUrl,
         })
@@ -226,7 +229,7 @@ function ImageGalleryGrid() {
       }
       emitDownloadHistory({
         status: 'error',
-        title: buildDirectDownloadFilename(serverFileName || fallbackName),
+        title: buildMediaDownloadFilename(item.title, absoluteUrl, '', serverFileName),
         paused: false,
         sourceUrl: absoluteUrl,
       })
@@ -439,24 +442,7 @@ function ImageGalleryGrid() {
               >
                 <ArrowLeft size={22} aria-hidden="true" />
               </button>
-              <div
-                className="relative h-full min-h-[72vh] w-full touch-none bg-transparent lg:min-h-screen"
-                onTouchStart={(event) => {
-                  touchStartY.current = event.touches[0]?.clientY ?? null
-                }}
-                onTouchEnd={(event) => {
-                  if (touchStartY.current === null) return
-                  const deltaY = (event.changedTouches[0]?.clientY ?? touchStartY.current) - touchStartY.current
-                  touchStartY.current = null
-                  if (Math.abs(deltaY) > 50) {
-                    ignoreNextTap.current = true
-                    window.setTimeout(() => {
-                      ignoreNextTap.current = false
-                    }, 500)
-                    navigateImage(deltaY < 0 ? 1 : -1)
-                  }
-                }}
-              >
+              <div className="relative h-full min-h-[72vh] w-full bg-transparent lg:min-h-screen">
                 <Image
                   src={selectedImage.url}
                   alt={selectedImage.title}
