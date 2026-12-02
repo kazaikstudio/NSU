@@ -35,11 +35,6 @@ type WebkitVideoElement = HTMLVideoElement & {
   webkitDisplayingFullscreen?: boolean;
 };
 
-type ScreenOrientationWithLock = ScreenOrientation & {
-  lock?: (orientation: "landscape") => Promise<void>;
-  unlock?: () => void;
-};
-
 const MOBILE_PLAYER_QUERY = "(max-width: 639px)";
 
 function subscribeToMobilePlayer(callback: () => void) {
@@ -122,18 +117,10 @@ export default function ModernVideoPlayer({ src, youtubeVideoId, poster, loading
     };
 
     const handleFullscreenChange = () => {
-      const fullscreen = Boolean(document.fullscreenElement);
-      setIsFullscreen(fullscreen);
-      if (!fullscreen) {
-        (screen.orientation as ScreenOrientationWithLock).unlock?.();
-      }
+      setIsFullscreen(Boolean(document.fullscreenElement));
     };
     const handleWebkitFullscreenChange = () => {
-      const fullscreen = Boolean((video as WebkitVideoElement).webkitDisplayingFullscreen);
-      setIsFullscreen(fullscreen);
-      if (!fullscreen) {
-        (screen.orientation as ScreenOrientationWithLock).unlock?.();
-      }
+      setIsFullscreen(Boolean((video as WebkitVideoElement).webkitDisplayingFullscreen));
     };
 
     video.addEventListener("timeupdate", handleTimeUpdate);
@@ -336,31 +323,21 @@ export default function ModernVideoPlayer({ src, youtubeVideoId, poster, loading
     const video = videoRef.current as WebkitVideoElement | null;
     if (!container || !video) return;
 
-    const lockLandscape = () => {
-      if (!isMobile) return;
-      const lock = (screen.orientation as ScreenOrientationWithLock).lock;
-      if (lock) {
-        void lock.call(screen.orientation, "landscape").catch(() => undefined);
-      }
-    };
-
-    if (!document.fullscreenElement) {
+    const isWebkitFullscreen = Boolean(video.webkitDisplayingFullscreen);
+    if (!document.fullscreenElement && !isWebkitFullscreen) {
       if (isMobile && video.webkitEnterFullscreen) {
         video.webkitEnterFullscreen();
-        window.setTimeout(lockLandscape, 100);
       } else {
-        void container.requestFullscreen().then(lockLandscape).catch(() => {
+        void container.requestFullscreen().catch(() => {
           video.webkitEnterFullscreen?.();
-          window.setTimeout(lockLandscape, 100);
         });
       }
     } else {
-      if (video.webkitDisplayingFullscreen) {
+      if (isWebkitFullscreen) {
         video.webkitExitFullscreen?.();
       } else {
         void document.exitFullscreen().catch(() => undefined);
       }
-      (screen.orientation as ScreenOrientationWithLock).unlock?.();
     }
     revealControls();
   };

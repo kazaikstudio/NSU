@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Download } from "lucide-react";
 import DockBar from "../../components/DockBar";
 import HotComediesRowList from "../../components/HotComediesRowList";
 import { getClientCachedData, hasClientCachedData } from "@/lib/client-cache";
+import { startDirectUrlDownload } from "@/lib/direct-url-download";
+import { buildMediaDownloadFilename } from "@/lib/download";
 import { getStoredMediaUrl, getStoredThumbnailUrl } from "@/lib/media-url";
 import {
   getStorageHomepageCategory,
@@ -55,12 +58,81 @@ const Home = () => {
   const [selectedCategory, setSelectedCategory] = useState<"videos" | "comedies">("videos");
   const [uploadsLoading, setUploadsLoading] = useState(() => !hasClientCachedData("home:uploads"));
   const [uploadsError, setUploadsError] = useState("");
+  const [downloadingVideoId, setDownloadingVideoId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState("");
 
   const gridSectionRef = useRef<HTMLDivElement>(null);
   const marqueeRef = useRef<HTMLDivElement>(null);
 
   const openPlayer = (video: HomeMediaItem) => {
     if (video.fileUrl) router.push(`/video/${encodeURIComponent(video.id)}`);
+  };
+
+  const handleVideoDownload = async (event: MouseEvent<HTMLButtonElement>, video: HomeMediaItem) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const mediaUrl = getStoredMediaUrl(video.fileUrl);
+    if (!mediaUrl || downloadingVideoId) return;
+
+    const sourceUrl = new URL(mediaUrl, window.location.href).toString();
+    const fileName = buildMediaDownloadFilename(video.title || "video", sourceUrl);
+    setDownloadingVideoId(video.id);
+    setDownloadError("");
+    window.dispatchEvent(new CustomEvent("nsu-download-status", {
+      detail: { status: "downloading", title: fileName, progress: 0, downloadedBytes: 0, paused: false },
+    }));
+
+    try {
+      const { blob, contentType, serverFileName } = await startDirectUrlDownload({
+        sourceUrl,
+        onProgress: ({ downloadedBytes, totalBytes, progress }) => {
+          window.dispatchEvent(new CustomEvent("nsu-download-status", {
+            detail: {
+              status: "downloading",
+              title: fileName,
+              progress,
+              downloadedBytes,
+              totalBytes,
+              paused: false,
+            },
+          }));
+        },
+      });
+      const downloadFileName = buildMediaDownloadFilename(
+        video.title || "video",
+        sourceUrl,
+        contentType,
+        serverFileName,
+      );
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = downloadFileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      window.dispatchEvent(new CustomEvent("nsu-download-status", {
+        detail: {
+          status: "done",
+          title: downloadFileName,
+          progress: 100,
+          downloadedBytes: blob.size,
+          totalBytes: blob.size,
+          paused: false,
+        },
+      }));
+    } catch (error) {
+      console.error("Official video download failed:", error);
+      const message = error instanceof Error ? error.message : "Unable to download this video.";
+      setDownloadError(message);
+      window.dispatchEvent(new CustomEvent("nsu-download-status", {
+        detail: { status: "error", title: fileName, progress: 0, paused: false },
+      }));
+    } finally {
+      setDownloadingVideoId(null);
+    }
   };
 
   const handleCategoryChange = (category: "videos" | "comedies") => {
@@ -351,55 +423,60 @@ const Home = () => {
                   }}
                 />
               ) : (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {videos.map((video) => (
-                    <div
-                      key={video.id}
-                      className="group relative overflow-hidden rounded-xl border border-white/10 bg-white/10 text-left shadow-sm"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => openPlayer(video)}
-                        className="block w-full text-left"
-                        aria-label={`Play ${video.title}`}
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {videos.map((video) => (
+                      <div
+                        key={video.id}
+                        className="group relative overflow-hidden rounded-xl border border-white/10 bg-white/10 text-left shadow-sm"
                       >
-                        <div className="relative h-24 w-full overflow-hidden bg-black sm:h-32 lg:h-36">
-                          <Image
-                            src={video.thumbnail}
-                            alt=""
-                            fill
-                            sizes="(max-width: 640px) 100vw, (max-width:1280px) 50vw, 33vw"
-                            className="object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/20 text-white">
-                            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 backdrop-blur">
-                              <svg className="h-5 w-5 translate-x-0.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M8 5v14l11-7z" />
-                              </svg>
-                            </span>
-                          </span>
-                        </div>
-                        <div className="p-3">
-                          <h4 className="truncate text-sm font-semibold text-primary" title={video.title}>
-                            {video.title}
-                          </h4>
-                          <p className="mt-1 text-xs text-secondry">{video.date || "Noll Studio"}</p>
-                        </div>
-                      </button>
-                      {video.fileUrl ? (
-                        <a
-                          href={getStoredMediaUrl(video.fileUrl, { download: true }) || video.fileUrl}
-                          download
-                          aria-label={`Download ${video.title}`}
-                          title="Download video"
-                          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white shadow transition hover:bg-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                        <button
+                          type="button"
+                          onClick={() => openPlayer(video)}
+                          className="block w-full text-left"
+                          aria-label={`Play ${video.title}`}
                         >
-                          <Download size={16} aria-hidden="true" />
-                        </a>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
+                          <div className="relative h-24 w-full overflow-hidden bg-black sm:h-32 lg:h-36">
+                            <Image
+                              src={video.thumbnail}
+                              alt=""
+                              fill
+                              sizes="(max-width: 640px) 100vw, (max-width:1280px) 50vw, 33vw"
+                              className="object-cover transition-transform duration-300 group-hover:scale-105"
+                            />
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/20 text-white">
+                              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 backdrop-blur">
+                                <svg className="h-5 w-5 translate-x-0.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M8 5v14l11-7z" />
+                                </svg>
+                              </span>
+                            </span>
+                          </div>
+                          <div className="p-3">
+                            <h4 className="truncate text-sm font-semibold text-primary" title={video.title}>
+                              {video.title}
+                            </h4>
+                            <p className="mt-1 text-xs text-secondry">{video.date || "Noll Studio"}</p>
+                          </div>
+                        </button>
+                        {video.fileUrl ? (
+                          <button
+                            type="button"
+                            onClick={(event) => void handleVideoDownload(event, video)}
+                            disabled={downloadingVideoId !== null}
+                            aria-label={`Download ${video.title}`}
+                            aria-busy={downloadingVideoId === video.id}
+                            title={downloadingVideoId === video.id ? "Downloading video" : "Download video"}
+                            className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white shadow transition hover:bg-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-wait disabled:opacity-70"
+                          >
+                            <Download size={16} aria-hidden="true" />
+                          </button>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                  {downloadError ? <p role="alert" className="text-sm text-red-500">{downloadError}</p> : null}
+                </>
               )}
             </div>
           </div>

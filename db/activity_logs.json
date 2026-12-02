@@ -55,6 +55,22 @@
       "entity_id": "storage-1796164824306-8knw7k",
       "description": "Added storage record Sheeting is 4 women not men",
       "created_at": "2026-12-01T22:40:24.322Z"
+    },
+    {
+      "id": 8,
+      "action": "created",
+      "entity_type": "storage_item",
+      "entity_id": "storage-1796217697151-1ma3y9",
+      "description": "Added storage record Ki Aguu Na Suzzy Boy (Official-Video)2026",
+      "created_at": "2026-12-02T13:21:37.896Z"
+    },
+    {
+      "id": 9,
+      "action": "created",
+      "entity_type": "storage_item",
+      "entity_id": "storage-1796217720952-2ca6n5",
+      "description": "Added storage record Bed Boo -Suzzy Boy (Official-Video)2026",
+      "created_at": "2026-12-02T13:22:00.972Z"
     }
   ]
 }
