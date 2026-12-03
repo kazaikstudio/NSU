@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type TouchEvent } from 'react'
 import Image from 'next/image'
 import {
   ArrowLeft,
@@ -108,6 +108,44 @@ function ImageGalleryGrid() {
   const [filterLikedOnly, setFilterLikedOnly] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null)
+  const imageTouchStart = useRef<{ x: number; y: number } | null>(null)
+  const selectedImageTitleRef = useRef<HTMLHeadingElement>(null)
+  const hasViewerHistoryEntry = useRef(false)
+
+  useEffect(() => {
+    const title = selectedImageTitleRef.current
+    if (!title) return
+
+    const resizeObserver = new ResizeObserver(() => {
+      title.style.fontSize = ''
+      const availableWidth = title.clientWidth
+      const fullTextWidth = title.scrollWidth
+      if (availableWidth === 0 || fullTextWidth <= availableWidth) return
+
+      const baseFontSize = Number.parseFloat(window.getComputedStyle(title).fontSize)
+      const fittedFontSize = Math.max(12, baseFontSize * (availableWidth / fullTextWidth))
+      title.style.fontSize = `${fittedFontSize}px`
+    })
+
+    resizeObserver.observe(title)
+    return () => resizeObserver.disconnect()
+  }, [selectedImage?.title])
+
+  const openSelectedImage = (image: GalleryImage) => {
+    if (!selectedImage) {
+      window.history.pushState(null, '', window.location.href)
+      hasViewerHistoryEntry.current = true
+    }
+    setSelectedImage(image)
+  }
+
+  const closeSelectedImage = useCallback(() => {
+    if (hasViewerHistoryEntry.current) {
+      hasViewerHistoryEntry.current = false
+      window.history.back()
+    }
+    setSelectedImage(null)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -136,7 +174,11 @@ function ImageGalleryGrid() {
           setImages(loadedImages)
           const selectedImageId = new URLSearchParams(window.location.search).get('image')
           const linkedImage = loadedImages.find((image) => image.id === selectedImageId)
-          if (linkedImage) setSelectedImage(linkedImage)
+          if (linkedImage) {
+            window.history.pushState(null, '', window.location.href)
+            hasViewerHistoryEntry.current = true
+            setSelectedImage(linkedImage)
+          }
         }
       } catch (loadError) {
         if (!cancelled) {
@@ -256,25 +298,52 @@ function ImageGalleryGrid() {
     setSelectedImage(visibleImages[nextIndex])
   }, [selectedImageIndex, visibleImages])
 
+  const handleImageTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest('button')) {
+      imageTouchStart.current = null
+      return
+    }
+    const touch = event.touches[0]
+    imageTouchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null
+  }
+
+  const handleImageTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const start = imageTouchStart.current
+    imageTouchStart.current = null
+    const touch = event.changedTouches[0]
+    if (!start || !touch) return
+
+    const deltaX = touch.clientX - start.x
+    const deltaY = touch.clientY - start.y
+    if (Math.abs(deltaX) < 50 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return
+    navigateImage(deltaX < 0 ? 1 : -1)
+  }
+
   useEffect(() => {
     if (!selectedImage) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedImage(null)
+      if (event.key === 'Escape') closeSelectedImage()
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault()
         navigateImage(event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : -1)
       }
     }
+    const handlePopState = () => {
+      hasViewerHistoryEntry.current = false
+      setSelectedImage(null)
+    }
 
     window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('popstate', handlePopState)
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('popstate', handlePopState)
       document.body.style.overflow = previousOverflow
     }
-  }, [selectedImage, navigateImage])
+  }, [selectedImage, navigateImage, closeSelectedImage])
 
   const shareSelectedImage = async () => {
     if (!selectedImage) return
@@ -357,7 +426,7 @@ function ImageGalleryGrid() {
                   >
                     <button
                       type="button"
-                      onClick={() => setSelectedImage(item)}
+                      onClick={() => openSelectedImage(item)}
                       aria-label={`View ${item.title} full size`}
                       className="absolute inset-0 z-0 w-full cursor-zoom-in"
                     >
@@ -425,41 +494,48 @@ function ImageGalleryGrid() {
 
       {selectedImage && (
         <div
-          className="fixed inset-0 z-[100] overflow-y-auto bg-cardcl/95 text-primary backdrop-blur-xl"
+          className="fixed inset-0 z-[100] h-dvh overflow-y-auto bg-cardcl/95 text-primary backdrop-blur-xl"
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-label={selectedImage.title}
-            className="grid min-h-full w-full overflow-hidden lg:grid-cols-[minmax(420px,1fr)_minmax(320px,0.95fr)_minmax(360px,1fr)]"
+            className="grid h-full min-h-0 w-full grid-cols-1 grid-rows-1 overflow-hidden lg:min-h-full lg:grid-cols-[minmax(420px,1fr)_minmax(320px,0.95fr)_minmax(360px,1fr)] lg:grid-rows-none"
           >
-            <div className="relative min-h-[72vh] overflow-hidden bg-transparent lg:min-h-screen">
+            <div
+              className="relative h-full min-h-0 overflow-hidden bg-black lg:min-h-screen"
+              onTouchStart={handleImageTouchStart}
+              onTouchEnd={handleImageTouchEnd}
+              onTouchCancel={() => {
+                imageTouchStart.current = null
+              }}
+            >
               <button
                 type="button"
-                onClick={() => setSelectedImage(null)}
+                onClick={closeSelectedImage}
                 aria-label="Close image details"
                 className="absolute left-4 top-4 z-30 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-card1/10 bg-cardcl/95 text-primary shadow-lg transition hover:scale-105"
               >
                 <ArrowLeft size={22} aria-hidden="true" />
               </button>
-              <div className="relative h-full min-h-[72vh] w-full bg-transparent lg:min-h-screen">
+              <div className="relative h-full min-h-0 w-full bg-transparent lg:min-h-screen">
                 <Image
                   src={selectedImage.url}
                   alt={selectedImage.title}
                   fill
                   unoptimized
                   sizes="(max-width: 1024px) 100vw, 34vw"
-                  className="object-cover"
+                  className="object-contain lg:object-cover"
                 />
               </div>
-              <div className="absolute bottom-4 left-4 z-30 rounded-lg bg-black/75 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md">
+              <div className="absolute bottom-4 left-4 z-30 hidden rounded-lg bg-black/75 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md lg:block">
                 AI modified
               </div>
               <button
                 type="button"
                 onClick={() => navigateImage(-1)}
                 aria-label="Previous image"
-                className="absolute bottom-4 right-16 z-30 flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-card1/10 bg-cardcl/95 text-primary shadow-lg transition hover:scale-105"
+                className="absolute left-3 top-1/2 z-30 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-xl border border-card1/10 bg-cardcl/95 text-primary shadow-lg transition hover:scale-105 lg:bottom-4 lg:left-auto lg:right-16 lg:top-auto lg:flex lg:translate-y-0"
               >
                 <ChevronLeft size={22} aria-hidden="true" />
               </button>
@@ -467,13 +543,61 @@ function ImageGalleryGrid() {
                 type="button"
                 onClick={() => navigateImage(1)}
                 aria-label="Next image"
-                className="absolute bottom-4 right-4 z-30 flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-card1/10 bg-cardcl/95 text-primary shadow-lg transition hover:scale-105"
+                className="absolute right-3 top-1/2 z-30 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-xl border border-card1/10 bg-cardcl/95 text-primary shadow-lg transition hover:scale-105 lg:bottom-4 lg:right-4 lg:top-auto lg:flex lg:translate-y-0"
               >
                 <ChevronRight size={22} aria-hidden="true" />
               </button>
+              <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-3xl border-t border-white/10 bg-black/60 px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-5 text-white shadow-[0_-12px_40px_rgba(0,0,0,0.3)] backdrop-blur-xl lg:hidden">
+                <h2 ref={selectedImageTitleRef} className="truncate text-base font-bold">{selectedImage.title}</h2>
+                {selectedImage.createdAt && (
+                  <p className="mb-4 mt-1 text-xs text-white/65">
+                    {new Date(selectedImage.createdAt).toLocaleDateString('en-GB', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                      timeZone: 'UTC',
+                    })}
+                  </p>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleLike(selectedImage.id)}
+                    aria-label={likedIds.has(selectedImage.id) ? `Unlike ${selectedImage.title}` : `Like ${selectedImage.title}`}
+                    aria-pressed={likedIds.has(selectedImage.id)}
+                    title={likedIds.has(selectedImage.id) ? 'Remove from favorites' : 'Save to favorites'}
+                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 backdrop-blur-md"
+                  >
+                    <Heart
+                      size={19}
+                      className={likedIds.has(selectedImage.id) ? 'fill-rose-500 text-rose-500' : 'text-white'}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void shareSelectedImage()}
+                    aria-label="Share image"
+                    title="Share image"
+                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 backdrop-blur-md"
+                  >
+                    <Share2 size={18} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadImage(selectedImage)}
+                    disabled={downloadingIds.has(selectedImage.id)}
+                    aria-label={downloadingIds.has(selectedImage.id) ? 'Downloading image' : 'Download image'}
+                    title="Download image"
+                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#F54927] disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <Download size={17} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <aside className="border-x border-card1/15 bg-cardcl/95 px-4 py-4 shadow-xl lg:min-h-screen lg:px-5">
+            <aside className="hidden border-x border-card1/15 bg-cardcl/95 px-4 py-4 shadow-xl lg:block lg:min-h-screen lg:px-5">
               <div className="sticky top-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-1">
@@ -534,7 +658,7 @@ function ImageGalleryGrid() {
               </div>
             </aside>
 
-            <div className="bg-cardcl/60 p-3 lg:h-screen lg:overflow-y-auto">
+            <div className="hidden bg-cardcl/60 p-3 lg:block lg:h-screen lg:overflow-y-auto">
               <div className="columns-2 gap-3">
                 {visibleImages
                   .filter((image) => image.id !== selectedImage.id)
