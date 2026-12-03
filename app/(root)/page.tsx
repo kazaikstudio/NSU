@@ -424,7 +424,7 @@ const Home = () => {
                 />
               ) : (
                 <>
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3">
                     {videos.map((video) => (
                       <div
                         key={video.id}
@@ -441,7 +441,7 @@ const Home = () => {
                               src={video.thumbnail}
                               alt=""
                               fill
-                              sizes="(max-width: 640px) 100vw, (max-width:1280px) 50vw, 33vw"
+                              sizes="(max-width: 640px) 50vw, (max-width:1280px) 50vw, 33vw"
                               className="object-cover transition-transform duration-300 group-hover:scale-105"
                             />
                             <span className="absolute inset-0 flex items-center justify-center bg-black/20 text-white">

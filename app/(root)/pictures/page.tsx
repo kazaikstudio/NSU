@@ -366,7 +366,7 @@ function ImageGalleryGrid() {
   }
 
   return (
-    <main className="min-h-screen pb-28 pt-5 text-primary">
+    <main className="min-h-screen pb-28 pt-0 text-primary sm:pt-5">
       <DockBar />
 
       <div className="mx-auto mb-3 flex max-w-5xl flex-col gap-3 px-4 sm:flex-row sm:items-center sm:px-6">
@@ -518,6 +518,15 @@ function ImageGalleryGrid() {
               >
                 <ArrowLeft size={22} aria-hidden="true" />
               </button>
+              <button
+                type="button"
+                onClick={() => void shareSelectedImage()}
+                aria-label="Share image"
+                title="Share image"
+                className="absolute right-4 top-4 z-30 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-black/50 text-white shadow-lg backdrop-blur-md transition hover:bg-black/70 active:scale-95 lg:hidden"
+              >
+                <Share2 size={18} aria-hidden="true" />
+              </button>
               <div className="relative h-full min-h-0 w-full bg-transparent lg:min-h-screen">
                 <Image
                   src={selectedImage.url}
@@ -547,10 +556,10 @@ function ImageGalleryGrid() {
               >
                 <ChevronRight size={22} aria-hidden="true" />
               </button>
-              <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-3xl border-t border-white/10 bg-black/60 px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-5 text-white shadow-[0_-12px_40px_rgba(0,0,0,0.3)] backdrop-blur-xl lg:hidden">
-                <h2 ref={selectedImageTitleRef} className="truncate text-base font-bold">{selectedImage.title}</h2>
+              <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-3xl border-t border-white/10 bg-black/60 px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 text-white shadow-[0_-12px_40px_rgba(0,0,0,0.3)] backdrop-blur-xl lg:hidden">
+                <h2 ref={selectedImageTitleRef} className="truncate text-sm font-bold">{selectedImage.title}</h2>
                 {selectedImage.createdAt && (
-                  <p className="mb-4 mt-1 text-xs text-white/65">
+                  <p className="mb-3 mt-0.5 text-[11px] text-white/65">
                     {new Date(selectedImage.createdAt).toLocaleDateString('en-GB', {
                       day: '2-digit',
                       month: 'short',
@@ -559,29 +568,25 @@ function ImageGalleryGrid() {
                     })}
                   </p>
                 )}
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => toggleLike(selectedImage.id)}
                     aria-label={likedIds.has(selectedImage.id) ? `Unlike ${selectedImage.title}` : `Like ${selectedImage.title}`}
                     aria-pressed={likedIds.has(selectedImage.id)}
                     title={likedIds.has(selectedImage.id) ? 'Remove from favorites' : 'Save to favorites'}
-                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 backdrop-blur-md"
+                    className={`flex h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border px-1.5 text-[10px] font-semibold shadow-lg backdrop-blur-xl transition active:scale-[0.97] ${
+                      likedIds.has(selectedImage.id)
+                        ? 'border-rose-300/25 bg-rose-500/15 text-rose-100 shadow-rose-950/20 hover:bg-rose-500/20'
+                        : 'border-white/10 bg-white/[0.08] text-white shadow-black/10 hover:bg-white/[0.14]'
+                    }`}
                   >
                     <Heart
-                      size={19}
+                      size={15}
                       className={likedIds.has(selectedImage.id) ? 'fill-rose-500 text-rose-500' : 'text-white'}
                       aria-hidden="true"
                     />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void shareSelectedImage()}
-                    aria-label="Share image"
-                    title="Share image"
-                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 backdrop-blur-md"
-                  >
-                    <Share2 size={18} aria-hidden="true" />
+                    <span className="whitespace-nowrap text-[9px]">{likedIds.has(selectedImage.id) ? 'Saved' : 'Save'}</span>
                   </button>
                   <button
                     type="button"
@@ -589,9 +594,14 @@ function ImageGalleryGrid() {
                     disabled={downloadingIds.has(selectedImage.id)}
                     aria-label={downloadingIds.has(selectedImage.id) ? 'Downloading image' : 'Download image'}
                     title="Download image"
-                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#F54927] disabled:cursor-wait disabled:opacity-60"
+                    className="flex h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-orange-200/20 bg-gradient-to-r from-[#F54927] to-[#ff7048] px-1.5 text-[10px] font-bold text-white shadow-lg shadow-orange-900/30 transition hover:brightness-110 active:scale-[0.97] disabled:cursor-wait disabled:opacity-70"
                   >
-                    <Download size={17} aria-hidden="true" />
+                    {downloadingIds.has(selectedImage.id) ? (
+                      <span className="h-[15px] w-[15px] shrink-0 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    ) : (
+                      <Download size={15} aria-hidden="true" />
+                    )}
+                    <span className="whitespace-nowrap text-[9px]">{downloadingIds.has(selectedImage.id) ? 'Downloading' : 'Download'}</span>
                   </button>
                 </div>
               </div>
