@@ -11,15 +11,11 @@
         "tracks_count": { "type": "INTEGER", "notNull": true, "default": 0 },
         "status": { "type": "TEXT", "notNull": true, "default": "Active" },
         "bio": { "type": "TEXT", "default": "" },
-        "followers": { "type": "INTEGER", "default": 0 },
         "featured_track": { "type": "TEXT", "default": "" },
-        "monthly_listeners": { "type": "INTEGER", "default": 0 },
         "banner_url": { "type": "TEXT" },
         "profile_url": { "type": "TEXT" },
         "artist_id": { "type": "TEXT" },
-        "email": { "type": "TEXT" },
         "total_downloads": { "type": "INTEGER", "notNull": true, "default": 0 },
-        "total_plays": { "type": "INTEGER", "notNull": true, "default": 0 },
         "created_at": { "type": "TEXT", "notNull": true, "default": "NOW()" },
         "updated_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
       }
@@ -46,14 +42,6 @@
         "category": { "type": "TEXT", "notNull": true, "default": "Regular Members" },
         "status": { "type": "TEXT", "default": "Active" },
         "created_at": { "type": "TEXT", "default": "NOW()" }
-      }
-    },
-    "artist_follows": {
-      "primaryKey": ["artist_id", "subscriber_id"],
-      "columns": {
-        "artist_id": { "type": "TEXT", "notNull": true },
-        "subscriber_id": { "type": "TEXT", "notNull": true },
-        "created_at": { "type": "TEXT", "notNull": true, "default": "NOW()" }
       }
     },
     "artist_media": {

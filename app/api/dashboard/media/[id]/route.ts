@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { buildAudioDownloadName, getAudioDownloadThumbnailUrl } from '@/lib/download';
-import { getArtistTotalDownloads, getArtistTotalPlays, getMediaDownloadCount, getMediaPlayCount, incrementMediaPlayCount, incrementMediaPlayCountForListen, recordDownloadRegion } from '@/lib/media-play';
+import { getArtistTotalDownloads, getMediaDownloadCount, getMediaPlayCount, incrementMediaPlayCount, incrementMediaPlayCountForListen, recordDownloadRegion } from '@/lib/media-play';
 import { getBucketObject, headBucketObject, isBucketKey, isBucketNotFoundError } from '@/lib/railway-storage';
 
 export const runtime = 'nodejs';
@@ -96,7 +96,6 @@ async function handleMediaRequest(
 
   let artistTotalDownloads: number | null = null;
   let trackPlays: number | null = null;
-  let artistTotalPlays: number | null = null;
 
   if (isDownload) {
     try {
@@ -113,14 +112,12 @@ async function handleMediaRequest(
   if (searchParams.get('play') === '1') {
     try {
       trackPlays = await incrementMediaPlayCountForListen(decodedId);
-      artistTotalPlays = await getArtistTotalPlays(decodedId);
-      return NextResponse.json({ trackDownloads: await getMediaDownloadCount(decodedId), trackPlays, artistTotalPlays });
+      return NextResponse.json({ trackDownloads: await getMediaDownloadCount(decodedId), trackPlays });
     } catch (error) {
       console.error('Unable to record artist play:', error);
       try {
         trackPlays = await getMediaPlayCount(decodedId);
-        artistTotalPlays = await getArtistTotalPlays(decodedId);
-        return NextResponse.json({ trackDownloads: await getMediaDownloadCount(decodedId), trackPlays, artistTotalPlays });
+        return NextResponse.json({ trackDownloads: await getMediaDownloadCount(decodedId), trackPlays });
       } catch {
         return NextResponse.json({ error: 'Unable to record artist play' }, { status: 500 });
       }
@@ -160,10 +157,6 @@ async function handleMediaRequest(
   if (trackPlays !== null) {
     headers.set('X-NSU-Play-Count', String(trackPlays));
   }
-  if (artistTotalPlays !== null) {
-    headers.set('X-NSU-Artist-Play-Count', String(artistTotalPlays));
-  }
-
   if (requestedFilename) {
     const safeFilename = requestedFilename.replace(/[\r\n"\\/]/g, '_');
     const extension = safeFilename.split('.').pop()?.toLowerCase();

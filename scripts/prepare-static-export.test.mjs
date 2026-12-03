@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -31,6 +31,29 @@ test("static export fails clearly when storage contains a Git LFS pointer", () =
     assert.match(result.stderr, /Enable Git LFS checkout/);
     assert.equal(existsSync(join(fixtureRoot, ".static-export-source")), false);
     assert.equal(existsSync(join(fixtureRoot, "public", "db")), false);
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test("static export records the size of packaged uploads", () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), "nsu-static-usage-"));
+  try {
+    mkdirSync(join(fixtureRoot, "db"), { recursive: true });
+    mkdirSync(join(fixtureRoot, "Storage", "Pic"), { recursive: true });
+    writeFileSync(join(fixtureRoot, "db", "artist_media.json"), JSON.stringify({ rows: [] }));
+    writeFileSync(join(fixtureRoot, "db", "storage_items.json"), JSON.stringify({ rows: [] }));
+    writeFileSync(join(fixtureRoot, "Storage", "Pic", "sample.jpg"), "test-image");
+
+    const result = spawnSync(process.execPath, [scriptPath], {
+      cwd: fixtureRoot,
+      encoding: "utf8",
+    });
+
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    const usage = JSON.parse(readFileSync(join(fixtureRoot, "public", "db", "storage_usage.json"), "utf8"));
+    assert.deepEqual(usage.rows, [{ used: 10 }]);
   } finally {
     rmSync(fixtureRoot, { recursive: true, force: true });
   }

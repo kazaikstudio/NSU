@@ -8,15 +8,11 @@ CREATE TABLE IF NOT EXISTS artists (
   tracks_count INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'Active',
   bio TEXT DEFAULT '',
-  followers INTEGER DEFAULT 0,
   featured_track TEXT DEFAULT '',
-  monthly_listeners INTEGER DEFAULT 0,
   banner_url TEXT,
   profile_url TEXT,
   artist_id TEXT,
-  email TEXT,
   total_downloads INTEGER NOT NULL DEFAULT 0,
-  total_plays INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -41,14 +37,6 @@ CREATE TABLE IF NOT EXISTS members (
   category VARCHAR(100) NOT NULL DEFAULT 'Regular Members',
   status VARCHAR(50) DEFAULT 'Active',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- artist_follows
-CREATE TABLE IF NOT EXISTS artist_follows (
-  artist_id TEXT NOT NULL,
-  subscriber_id TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (artist_id, subscriber_id)
 );
 
 -- artist_media

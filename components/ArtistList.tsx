@@ -16,16 +16,25 @@ interface RegisteredArtist {
 }
 
 const CACHE_KEY = 'artist-list';
-const cachedArtists = readCachedData<RegisteredArtist[]>(CACHE_KEY);
 
 export default function ArtistList({ searchTerm }: { searchTerm: string }) {
-  const [artists, setArtists] = useState<RegisteredArtist[]>(cachedArtists || []);
-  const [loading, setLoading] = useState(cachedArtists == null);
+  const [artists, setArtists] = useState<RegisteredArtist[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const loadedOnceRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    let cacheFrame: number | null = null;
+    const cachedArtists = readCachedData<RegisteredArtist[]>(CACHE_KEY);
+    if (Array.isArray(cachedArtists)) {
+      loadedOnceRef.current = true;
+      cacheFrame = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        setArtists(cachedArtists);
+        setLoading(false);
+      });
+    }
 
     const loadArtists = async () => {
       if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') {
@@ -33,7 +42,7 @@ export default function ArtistList({ searchTerm }: { searchTerm: string }) {
           const { loadStaticDashboardData } = await import('@/lib/static-dashboard-data');
           const data = await loadStaticDashboardData();
           const artists = Array.isArray(data.artists) ? data.artists : [];
-          const mapped = artists.map((artist: any) => ({
+          const mapped = artists.map((artist) => ({
             id: String(artist.id ?? ''),
             name: String(artist.name ?? ''),
             genre: String(artist.genre ?? ''),
@@ -95,6 +104,7 @@ export default function ArtistList({ searchTerm }: { searchTerm: string }) {
 
     return () => {
       cancelled = true;
+      if (cacheFrame !== null) window.cancelAnimationFrame(cacheFrame);
       window.removeEventListener('focus', handleFocus);
     };
   }, []);

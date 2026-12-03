@@ -54,7 +54,6 @@ export function recordTrackPlay(fileUrl: string | null | undefined) {
         src: fileUrl,
         ...(typeof data.trackPlays === 'number' ? { playCount: Number(data.trackPlays) } : {}),
         ...(typeof data.trackDownloads === 'number' ? { downloadCount: Number(data.trackDownloads) } : {}),
-        ...(typeof data.artistTotalPlays === 'number' ? { artistTotalPlays: Number(data.artistTotalPlays) } : {}),
       });
     })
     .catch(() => {});

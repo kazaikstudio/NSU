@@ -28,13 +28,10 @@ async function ensureArtistsTable() {
           name TEXT NOT NULL,
           genre TEXT NOT NULL,
           tracks_count INTEGER NOT NULL DEFAULT 0,
-          total_plays INTEGER NOT NULL DEFAULT 0,
           total_downloads INTEGER NOT NULL DEFAULT 0,
           status TEXT NOT NULL DEFAULT 'Active',
           bio TEXT DEFAULT '',
-          followers INTEGER DEFAULT 0,
           featured_track TEXT DEFAULT '',
-          monthly_listeners INTEGER DEFAULT 0,
           banner_url TEXT,
           profile_url TEXT,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -45,23 +42,26 @@ async function ensureArtistsTable() {
       await client.query(`
         ALTER TABLE artists
         ADD COLUMN IF NOT EXISTS artist_id TEXT,
-        ADD COLUMN IF NOT EXISTS email TEXT,
         ADD COLUMN IF NOT EXISTS tracks_count INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS total_downloads INTEGER NOT NULL DEFAULT 0,
-        ADD COLUMN IF NOT EXISTS total_plays INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'Active',
         ADD COLUMN IF NOT EXISTS bio TEXT DEFAULT '',
-        ADD COLUMN IF NOT EXISTS followers INTEGER DEFAULT 0,
         ADD COLUMN IF NOT EXISTS featured_track TEXT DEFAULT '',
-        ADD COLUMN IF NOT EXISTS monthly_listeners INTEGER DEFAULT 0,
         ADD COLUMN IF NOT EXISTS banner_url TEXT,
         ADD COLUMN IF NOT EXISTS profile_url TEXT
       `);
 
       await client.query(`
         ALTER TABLE artists
-        ALTER COLUMN artist_id DROP NOT NULL,
-        ALTER COLUMN email DROP NOT NULL
+        DROP COLUMN IF EXISTS email,
+        DROP COLUMN IF EXISTS followers,
+        DROP COLUMN IF EXISTS monthly_listeners,
+        DROP COLUMN IF EXISTS total_plays
+      `);
+
+      await client.query(`
+        ALTER TABLE artists
+        ALTER COLUMN artist_id DROP NOT NULL
       `);
     } finally {
       client.release();
@@ -126,11 +126,8 @@ export async function GET(
           tracks_count AS "tracksCount",
           status,
           bio,
-          followers,
           total_downloads AS "totalDownloads",
-          total_plays AS "totalPlays",
           featured_track AS "featuredTrack",
-          monthly_listeners AS "monthlyListeners",
           banner_url AS "bannerUrl",
           profile_url AS "profileUrl"
         FROM artists
@@ -153,11 +150,8 @@ export async function GET(
         tracksCount: Number(artist.tracksCount || 0),
         status: artist.status || 'Active',
         bio: artist.bio || '',
-        followers: Number(artist.followers || 0),
         totalDownloads: Number(artist.totalDownloads || 0),
-        totalPlays: Number(artist.totalPlays || 0),
         featuredTrack: artist.featuredTrack || '',
-        monthlyListeners: Number(artist.monthlyListeners || 0),
         bannerUrl: artist.bannerUrl || null,
         profileUrl: artist.profileUrl || null,
       },
@@ -175,11 +169,8 @@ export async function GET(
       tracksCount: fallbackArtist.tracksCount,
       status: fallbackArtist.status,
       bio: fallbackArtist.bio,
-      followers: fallbackArtist.followers,
       totalDownloads: 0,
-      totalPlays: 0,
       featuredTrack: fallbackArtist.featuredTrack,
-      monthlyListeners: fallbackArtist.monthlyListeners,
       bannerUrl: fallbackArtist.bannerUrl || null,
       profileUrl: fallbackArtist.profileUrl || null,
     } : null });
@@ -209,7 +200,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       `UPDATE artists
        SET name = $1, genre = $2, status = $3, updated_at = NOW()
        WHERE id::text = $4
-       RETURNING id, name, genre, tracks_count AS "tracksCount", status, bio, followers, total_downloads AS "totalDownloads", total_plays AS "totalPlays", featured_track AS "featuredTrack", monthly_listeners AS "monthlyListeners", banner_url AS "bannerUrl", profile_url AS "profileUrl"`,
+       RETURNING id, name, genre, tracks_count AS "tracksCount", status, bio, total_downloads AS "totalDownloads", featured_track AS "featuredTrack", banner_url AS "bannerUrl", profile_url AS "profileUrl"`,
       [name, genre, status || 'Active', id]
     );
 
@@ -226,11 +217,8 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
         tracksCount: Number(artist.tracksCount || 0),
         status: artist.status || 'Active',
         bio: artist.bio || '',
-        followers: Number(artist.followers || 0),
         totalDownloads: Number(artist.totalDownloads || 0),
-        totalPlays: Number(artist.totalPlays || 0),
         featuredTrack: artist.featuredTrack || '',
-        monthlyListeners: Number(artist.monthlyListeners || 0),
         bannerUrl: artist.bannerUrl || null,
         profileUrl: artist.profileUrl || null,
       },

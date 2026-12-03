@@ -33,6 +33,27 @@ function getStaticVideoParams() {
   return [...new Set(["dQw4w9WgXcQ", ...ids])].map((id) => ({ id }));
 }
 
+function getDirectoryUsage(directory) {
+  if (!existsSync(directory)) return { used: 0 };
+
+  const pendingDirectories = [directory];
+  let used = 0;
+
+  while (pendingDirectories.length > 0) {
+    const currentDirectory = pendingDirectories.pop();
+    for (const entry of readdirSync(currentDirectory, { withFileTypes: true })) {
+      const filePath = join(currentDirectory, entry.name);
+      if (entry.isDirectory()) {
+        pendingDirectories.push(filePath);
+      } else if (entry.isFile()) {
+        used += statSync(filePath).size;
+      }
+    }
+  }
+
+  return { used };
+}
+
 const patches = [
   {
     file: "app/(root)/video/[id]/page.tsx",
@@ -216,6 +237,10 @@ if (process.argv.includes("--restore")) {
     rmSync(dbTarget, { recursive: true, force: true });
     cpSync(dbSource, dbTarget, { recursive: true });
     rmSync(join(dbTarget, "activity_logs.json"), { force: true });
+    writeFileSync(
+      join(dbTarget, "storage_usage.json"),
+      JSON.stringify({ rows: [getDirectoryUsage(storageSource)] }, null, 2),
+    );
     console.log(`Copied database files to ${staticDbDir}`);
   }
 

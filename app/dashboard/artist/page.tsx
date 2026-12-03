@@ -17,9 +17,7 @@ interface Artist {
   tracksCount: number;
   status: string;
   bio: string;
-  followers: number;
   featuredTrack: string;
-  monthlyListeners: number;
   bannerUrl?: string | null;
   profileUrl?: string | null;
 }

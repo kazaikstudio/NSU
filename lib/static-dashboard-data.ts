@@ -49,12 +49,13 @@ async function readDb(file: string): Promise<{ rows: any[] }> {
 }
 
 export async function loadStaticDashboardData() {
-  const [artistsDb, mediaDb, membersDb, storageDb, regionsDb] = await Promise.all([
+  const [artistsDb, mediaDb, membersDb, storageDb, regionsDb, storageUsageDb] = await Promise.all([
     readDb('artists.json'),
     readDb('artist_media.json'),
     readDb('members.json'),
     readDb('storage_items.json'),
     readDb('download_regions.json'),
+    readDb('storage_usage.json'),
   ]);
 
   const mediaRows = mediaDb.rows;
@@ -129,15 +130,21 @@ export async function loadStaticDashboardData() {
     name: String(row.region),
     downloads: Number(row.download_count || 0),
   }));
+  const storageUsed = Number(storageUsageDb.rows[0]?.used);
+  const driveStorage = Number.isFinite(storageUsed) && storageUsed >= 0
+    ? { used: storageUsed, limit: null, usedInDrive: storageUsed, usedInTrash: 0 }
+    : null;
 
   return {
     artists,
     members,
     totalUploads,
     storageItems,
-    driveStorage: null,
-    driveStorageError: '',
-    driveStorageEntries: [],
+    driveStorage,
+    driveStorageError: driveStorage ? '' : 'Storage usage snapshot is unavailable.',
+    driveStorageEntries: driveStorage
+      ? [{ label: 'Packaged uploads', used: storageUsed, limit: null, usedInDrive: storageUsed, usedInTrash: 0 }]
+      : [],
     downloadRegions: regions,
   };
 }
@@ -150,11 +157,8 @@ function normalizeStoredArtist(stored: any) {
     genre: stored.genre,
     status: stored.status || 'Active',
     bio: stored.bio || '',
-    followers: Number(stored.followers || 0),
     total_downloads: Number(stored.totalDownloads ?? stored.total_downloads ?? 0),
-    total_plays: Number(stored.totalPlays ?? stored.total_plays ?? 0),
     featured_track: stored.featuredTrack ?? stored.featured_track ?? '',
-    monthly_listeners: Number(stored.monthlyListeners ?? stored.monthly_listeners ?? 0),
     banner_url: withBasePath(stored.bannerUrl ?? stored.banner_url ?? null),
     profile_url: withBasePath(stored.profileUrl ?? stored.profile_url ?? null),
     tracks_count: Number(stored.tracksCount ?? stored.tracks_count ?? 0),
@@ -196,11 +200,8 @@ export async function loadStaticArtist(id: string) {
       tracksCount,
       status: row.status || 'Active',
       bio: row.bio || '',
-      followers: Number(row.followers || 0),
       totalDownloads: Number(row.total_downloads || 0),
-      totalPlays: Number(row.total_plays || 0),
       featuredTrack: row.featured_track || '',
-      monthlyListeners: Number(row.monthly_listeners || 0),
       bannerUrl: withBasePath(row.banner_url || null),
       profileUrl: withBasePath(row.profile_url || null),
     },

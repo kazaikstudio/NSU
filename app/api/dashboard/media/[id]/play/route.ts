@@ -39,12 +39,10 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const mediaResult = await pool.query<{
       trackPlays: number;
       trackDownloads: number;
-      artistTotalPlays: number;
       artistTotalDownloads: number;
     }>(
       `SELECT am.play_count AS "trackPlays",
               am.download_count AS "trackDownloads",
-              artists.total_plays AS "artistTotalPlays",
               artists.total_downloads AS "artistTotalDownloads"
        FROM artist_media am
        LEFT JOIN artists ON artists.id::text = am.artist_id
@@ -59,7 +57,6 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({
       trackPlays: Number(media.trackPlays || 0),
       trackDownloads: Number(media.trackDownloads || 0),
-      artistTotalPlays: Number(media.artistTotalPlays || 0),
       artistTotalDownloads: Number(media.artistTotalDownloads || 0),
     });
   } catch (error) {

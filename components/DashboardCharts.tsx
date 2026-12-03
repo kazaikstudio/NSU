@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Music, Trophy, Upload, Users } from 'lucide-react';
+import { Music, Trophy, Users, Video } from 'lucide-react';
 
 interface ChartThemeProps {
   isDarkMode: boolean;
@@ -10,7 +10,8 @@ interface ChartThemeProps {
 interface DashboardChartsProps extends ChartThemeProps {
   artists: Array<{ name: string; totalDownloads?: number }>;
   downloadRegions?: Array<{ name: string; downloads: number }>;
-  totalUploads?: number;
+  totalAudios?: number;
+  videosCount?: number;
   membersCount?: number;
 }
 
@@ -19,7 +20,7 @@ interface RegionChartProps extends ChartThemeProps {
 }
 
 
-function Graph1({ isDarkMode, artistsCount, totalUploads, membersCount, artists }: ChartThemeProps & { artistsCount: number; totalUploads: number; membersCount: number; artists: Array<{ name: string; totalDownloads?: number }> }) {
+function Graph1({ isDarkMode, artistsCount, totalAudios, videosCount, membersCount, artists }: ChartThemeProps & { artistsCount: number; totalAudios: number; videosCount: number; membersCount: number; artists: Array<{ name: string; totalDownloads?: number }> }) {
   const [showClicks, setShowClicks] = useState(true);
   const [showImpressions, setShowImpressions] = useState(true);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -75,54 +76,10 @@ function Graph1({ isDarkMode, artistsCount, totalUploads, membersCount, artists 
     }`}>
       {/* Metric Cards Header & Timeframe Dropdown */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 mb-8">
-        <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-1.5 rounded-2xl border flex-1 ${
+        <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 p-1.5 rounded-2xl border flex-1 ${
           isDarkMode ? 'border-gray-800 bg-gray-900/50' : 'border-gray-100 bg-gray-50/80'
         }`}>
-          {/* Total Artists */}
-          <div
-            className={`p-4 rounded-xl relative transition-all duration-200 border ${
-              isDarkMode
-                ? 'bg-blue-950/30 border-blue-500/30 shadow-lg shadow-blue-950/50'
-                : 'bg-white border-blue-200 shadow-md shadow-blue-500/5'
-            }`}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center space-x-2.5">
-                <div className={`w-3 h-3 rounded-full transition-transform ${showClicks ? 'bg-blue-500 scale-110 shadow-sm shadow-blue-500' : 'bg-gray-400'}`} />
-                <span className={`text-xs font-semibold uppercase tracking-wider ${isDarkMode ? 'text-blue-400' : 'text-blue-600'}`}>
-                  Total Artists
-                </span>
-              </div>
-              <span className="text-gray-400 transition-colors">
-                <Music className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="text-3xl font-bold tracking-tight">{artistsCount}</div>
-          </div>
-
-          {/* Total Uploads */}
-          <div
-            className={`p-4 rounded-xl relative transition-all duration-200 border ${
-              isDarkMode
-                ? 'bg-indigo-950/30 border-indigo-500/30 shadow-lg shadow-indigo-950/50'
-                : 'bg-white border-indigo-200 shadow-md shadow-indigo-500/5'
-            }`}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center space-x-2.5">
-                <div className={`w-3 h-3 rounded-full transition-transform ${showImpressions ? 'bg-indigo-500 scale-110 shadow-sm shadow-indigo-500' : 'bg-gray-400'}`} />
-                <span className={`text-xs font-semibold uppercase tracking-wider ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
-                  Total Uploads
-                </span>
-              </div>
-              <span className="text-gray-400 transition-colors">
-                <Upload className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="text-3xl font-bold tracking-tight">{totalUploads}</div>
-          </div>
-
-          {/* Total Members */}
+          {/* NOLL Members */}
           <div
             className={`p-4 rounded-xl relative transition-all duration-200 border ${
               isDarkMode
@@ -134,7 +91,7 @@ function Graph1({ isDarkMode, artistsCount, totalUploads, membersCount, artists 
               <div className="flex items-center space-x-2.5">
                 <div className="w-3 h-3 rounded-full bg-emerald-500 scale-110 shadow-sm shadow-emerald-500" />
                 <span className={`text-xs font-semibold uppercase tracking-wider ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                  Total Members
+                  NOLL Members
                 </span>
               </div>
               <span className="text-gray-400 transition-colors">
@@ -142,6 +99,72 @@ function Graph1({ isDarkMode, artistsCount, totalUploads, membersCount, artists 
               </span>
             </div>
             <div className="text-3xl font-bold tracking-tight">{membersCount}</div>
+          </div>
+
+          {/* NOLL Artists */}
+          <div
+            className={`p-4 rounded-xl relative transition-all duration-200 border ${
+              isDarkMode
+                ? 'bg-blue-950/30 border-blue-500/30 shadow-lg shadow-blue-950/50'
+                : 'bg-white border-blue-200 shadow-md shadow-blue-500/5'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center space-x-2.5">
+                <div className={`w-3 h-3 rounded-full transition-transform ${showClicks ? 'bg-blue-500 scale-110 shadow-sm shadow-blue-500' : 'bg-gray-400'}`} />
+                <span className={`text-xs font-semibold uppercase tracking-wider ${isDarkMode ? 'text-blue-400' : 'text-blue-600'}`}>
+                  NOLL Artists
+                </span>
+              </div>
+              <span className="text-gray-400 transition-colors">
+                <Music className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="text-3xl font-bold tracking-tight">{artistsCount}</div>
+          </div>
+
+          {/* NOLL Audios */}
+          <div
+            className={`p-4 rounded-xl relative transition-all duration-200 border ${
+              isDarkMode
+                ? 'bg-indigo-950/30 border-indigo-500/30 shadow-lg shadow-indigo-950/50'
+                : 'bg-white border-indigo-200 shadow-md shadow-indigo-500/5'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center space-x-2.5">
+                <div className={`w-3 h-3 rounded-full transition-transform ${showImpressions ? 'bg-indigo-500 scale-110 shadow-sm shadow-indigo-500' : 'bg-gray-400'}`} />
+                <span className={`text-xs font-semibold uppercase tracking-wider ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
+                  NOLL Audios
+                </span>
+              </div>
+              <span className="text-gray-400 transition-colors">
+                <Music className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="text-3xl font-bold tracking-tight">{totalAudios}</div>
+          </div>
+
+          {/* NOLL Videos */}
+          <div
+            className={`p-4 rounded-xl relative transition-all duration-200 border ${
+              isDarkMode
+                ? 'bg-cyan-950/30 border-cyan-500/30 shadow-lg shadow-cyan-950/50'
+                : 'bg-white border-cyan-200 shadow-md shadow-cyan-500/5'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-3 h-3 rounded-full bg-cyan-500 scale-110 shadow-sm shadow-cyan-500" />
+                <span className={`text-xs font-semibold uppercase tracking-wider ${isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}`}>
+                  NOLL Videos
+                </span>
+              </div>
+              <span className="text-gray-400 transition-colors">
+                <Video className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="text-3xl font-bold tracking-tight">{videosCount}</div>
           </div>
 
           {/* Top Artist */}
@@ -297,7 +320,7 @@ function Graph1({ isDarkMode, artistsCount, totalUploads, membersCount, artists 
                           <div className="flex items-center justify-between">
                             <span className="flex items-center font-medium">
                               <span className="w-2.5 h-2.5 rounded-full bg-blue-500 mr-2 shadow-sm shadow-blue-500" />
-                              Total Artists
+                              NOLL Artists
                             </span>
                             <span className="font-bold text-sm">{pt.clicks}</span>
                           </div>
@@ -306,7 +329,7 @@ function Graph1({ isDarkMode, artistsCount, totalUploads, membersCount, artists 
                           <div className="flex items-center justify-between">
                             <span className="flex items-center font-medium">
                               <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 mr-2 shadow-sm shadow-indigo-500" />
-                              Total Uploads
+                              NOLL Uploads
                             </span>
                             <span className="font-bold text-sm">{pt.impressions}</span>
                           </div>
@@ -422,12 +445,12 @@ function Graph3({ isDarkMode, downloadRegions = [] }: RegionChartProps) {
   );
 }
 
-export default function DashboardCharts({ isDarkMode, artists, downloadRegions, totalUploads = 0, membersCount = 0 }: DashboardChartsProps) {
+export default function DashboardCharts({ isDarkMode, artists, downloadRegions, totalAudios = 0, videosCount = 0, membersCount = 0 }: DashboardChartsProps) {
   return (
     <div className="grid grid-cols-1 gap-4">
       {/* Row 1: Full-width Graph1 */}
       <div className="w-full">
-        <Graph1 isDarkMode={isDarkMode} artists={artists} artistsCount={artists.length} totalUploads={totalUploads} membersCount={membersCount} />
+        <Graph1 isDarkMode={isDarkMode} artists={artists} artistsCount={artists.length} totalAudios={totalAudios} videosCount={videosCount} membersCount={membersCount} />
       </div>
 
       {/* Row 2: Graph2 and Graph3 side by side */}

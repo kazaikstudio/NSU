@@ -8,7 +8,7 @@ import path from 'node:path';
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsu-json-db-'));
 const sourceDir = path.join(process.cwd(), 'db');
 fs.copyFileSync(path.join(sourceDir, 'schema.json'), path.join(tempDir, 'schema.json'));
-for (const table of ['members', 'artist_follows', 'artist_media', 'storage_items', 'activity_logs', 'activity_meta', 'download_regions']) {
+for (const table of ['members', 'artist_media', 'storage_items', 'activity_logs', 'activity_meta', 'download_regions']) {
   fs.writeFileSync(path.join(tempDir, `${table}.json`), JSON.stringify({ rows: [] }));
 }
 fs.writeFileSync(path.join(tempDir, 'artists.json'), JSON.stringify({
@@ -19,11 +19,8 @@ fs.writeFileSync(path.join(tempDir, 'artists.json'), JSON.stringify({
     tracks_count: 0,
     status: 'Active',
     bio: '',
-    followers: 100,
     featured_track: '',
-    monthly_listeners: 0,
     total_downloads: 0,
-    total_plays: 0,
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: '2026-01-01T00:00:00.000Z',
   })),
@@ -37,6 +34,19 @@ const insertTrack = (id: string, artistId = '1') => jsonPool.query(
    VALUES ($1, $2, 'track', 'Song', 'song.mp3', 'audio/mpeg', '/api/dashboard/media/')`,
   [id, artistId],
 );
+
+test('artist schema and snapshot omit removed fields', () => {
+  const schema = JSON.parse(fs.readFileSync(path.join(sourceDir, 'schema.json'), 'utf8')) as {
+    tables: { artists: { columns: Record<string, unknown> } };
+  };
+  const artists = JSON.parse(fs.readFileSync(path.join(sourceDir, 'artists.json'), 'utf8')) as {
+    rows: Array<Record<string, unknown>>;
+  };
+  const removedFields = ['email', 'followers', 'monthly_listeners', 'total_plays'];
+
+  assert.equal(removedFields.some((field) => field in schema.tables.artists.columns), false);
+  assert.equal(artists.rows.every((artist) => removedFields.every((field) => !(field in artist))), true);
+});
 
 test('reads the JSON table files and supports joins, filters and casts', async () => {
   await insertTrack('media-1');
@@ -52,14 +62,6 @@ test('reads the JSON table files and supports joins, filters and casts', async (
 
   assert.equal(rows[0]?.id, '1');
   assert.equal(Number(rows[0]?.tracksCount), 1);
-});
-
-test('handles ON CONFLICT DO NOTHING with a composite primary key', async () => {
-  await jsonPool.query('INSERT INTO artist_follows (artist_id, subscriber_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', ['1', 'listener-1']);
-  await jsonPool.query('INSERT INTO artist_follows (artist_id, subscriber_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', ['1', 'listener-1']);
-
-  const { rows } = await jsonPool.query<{ count: number }>('SELECT COUNT(*) AS count FROM artist_follows');
-  assert.equal(Number(rows[0]?.count), 1);
 });
 
 test('supports ANY($1::text[]) and boolean results', async () => {
@@ -116,25 +118,10 @@ test('ROLLBACK restores the JSON rows captured at BEGIN', async () => {
 });
 
 test('mutations are persisted to the JSON files on disk', async () => {
-  await jsonPool.query('UPDATE artists SET followers = followers + 1 WHERE id::text = $1 RETURNING followers', ['1']);
-  const stored = JSON.parse(fs.readFileSync(path.join(tempDir, 'artists.json'), 'utf8')) as { rows: { id: string; followers: number }[] };
+  await jsonPool.query('UPDATE artists SET status = $1 WHERE id::text = $2 RETURNING status', ['Inactive', '1']);
+  const stored = JSON.parse(fs.readFileSync(path.join(tempDir, 'artists.json'), 'utf8')) as { rows: { id: string; status: string }[] };
   const artist = stored.rows.find((row) => row.id === '1');
-  assert.equal(artist?.followers, 101);
-});
-
-test('supports the follow-state query with EXISTS and a text cast', async () => {
-  await jsonPool.query('INSERT INTO artist_follows (artist_id, subscriber_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', ['3', 'listener-2']);
-
-  const { rows } = await jsonPool.query<{ following: number; followerCount: number }>(`
-    SELECT EXISTS(
-      SELECT 1 FROM artist_follows WHERE artist_id = $1 AND subscriber_id = $2
-    ) AS following,
-    COUNT(*)::text AS "followerCount"
-    FROM artist_follows WHERE artist_id = $1
-  `, ['3', 'listener-2']);
-
-  assert.equal(Boolean(rows[0]?.following), true);
-  assert.equal(Number(rows[0]?.followerCount), 1);
+  assert.equal(artist?.status, 'Inactive');
 });
 
 test('supports ILIKE searches with escaped LIKE patterns', async () => {

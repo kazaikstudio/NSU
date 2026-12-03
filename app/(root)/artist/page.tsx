@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { ArrowLeft, Radio, Share2, Sparkles } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState, Suspense } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import AudioRow from '@/components/AudioRow';
 import ArtistProfileLoading from '@/components/ArtistProfileLoading';
 import { getArtistById } from '@/lib/artists';
@@ -18,8 +18,6 @@ interface Artist {
   tracksCount: number;
   status: string;
   bio: string;
-  followers: number;
-  monthlyListeners: number;
   totalDownloads: number;
   bannerUrl?: string | null;
   profileUrl?: string | null;
@@ -50,18 +48,6 @@ function formatNumber(value: number) {
   return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
 }
 
-function getSubscriberId() {
-  const storageKey = 'nsu-subscriber-id';
-  const existingId = window.localStorage.getItem(storageKey);
-  if (existingId) return existingId;
-
-  const subscriberId = typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `subscriber-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  window.localStorage.setItem(storageKey, subscriberId);
-  return subscriberId;
-}
-
 function getDriveFileId(fileUrl: string) {
   const match = fileUrl.match(/\/api\/dashboard\/media\/([^?]+)|\/d\/([^?]+)|[?&]id=([^&]+)/i);
   const value = match?.[1] || match?.[2] || match?.[3];
@@ -75,11 +61,9 @@ function PublicArtistDetailPageContent() {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(() => !hasClientCachedData(`artist:${params.id}`));
   const [error, setError] = useState('');
-  const [isFollowing, setIsFollowing] = useState(false);
   const [shareStatus, setShareStatus] = useState('');
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
   const [activeTrackDownloads, setActiveTrackDownloads] = useState(0);
-  const latestTrackId = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -137,7 +121,6 @@ function PublicArtistDetailPageContent() {
         }
         if (!cancelled) {
           const loadedTracks = (mediaData.media || []).filter((media): media is Track & { kind?: string } => (media as { kind?: string }).kind === 'track') as (Track & { kind?: string })[];
-          latestTrackId.current = loadedTracks[0]?.id || null;
           setTracks(loadedTracks);
         }
       } catch {
@@ -145,57 +128,12 @@ function PublicArtistDetailPageContent() {
       }
     };
 
-    const loadFollowState = async () => {
-      try {
-        const followResponse = await fetch(`/api/artists/${params.id}/follow`, {
-          headers: { 'x-subscriber-id': getSubscriberId() },
-        });
-        if (!cancelled && followResponse.ok) {
-          const followState = await followResponse.json();
-          setIsFollowing(followState.following === true);
-          setArtist((currentArtist) => currentArtist
-            ? { ...currentArtist, followers: Number(followState.followerCount || 0) }
-            : currentArtist);
-        }
-      } catch {
-        // Follow status is supplementary and should not delay the profile.
-      }
-    };
-
     if (params.id) {
       void loadArtist();
       void loadMedia();
-      void loadFollowState();
     }
     return () => { cancelled = true; };
   }, [params.id]);
-
-  useEffect(() => {
-    if (!artist?.id || !isFollowing) return;
-
-    const checkForNewUploads = async () => {
-      try {
-        const response = await fetch(`/api/dashboard/artists/${artist.id}/media`, { cache: 'no-store' });
-        if (!response.ok) return;
-        const mediaData = await response.json();
-        const currentTracks = (mediaData.media || []).filter((media: Track & { kind?: string }) => media.kind === 'track');
-        const newestTrack = currentTracks[0];
-
-        if (newestTrack && latestTrackId.current && newestTrack.id !== latestTrackId.current) {
-          setTracks(currentTracks);
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification(`New upload from ${artist.name}`, { body: newestTrack.title });
-          }
-        }
-        if (newestTrack) latestTrackId.current = newestTrack.id;
-      } catch {
-        // Polling is best effort and should not interrupt playback.
-      }
-    };
-
-    const intervalId = window.setInterval(() => void checkForNewUploads(), 60_000);
-    return () => window.clearInterval(intervalId);
-  }, [artist, isFollowing]);
 
   const shareArtistPage = async () => {
     if (!artist) return;
@@ -241,7 +179,6 @@ function PublicArtistDetailPageContent() {
         src: getPlayableAudioUrl(fileUrl),
         playCount: updatedPlayCount,
         downloadCount: updatedDownloadCount,
-        ...(Number.isFinite(Number(result.artistTotalPlays)) ? { artistTotalPlays: Number(result.artistTotalPlays) } : {}),
       });
       setTracks((currentTracks) => currentTracks.map((track) => track.id === trackId
         ? {

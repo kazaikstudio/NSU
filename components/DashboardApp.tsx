@@ -9,6 +9,7 @@ import { getStoredThumbnailUrl } from '@/lib/media-url';
 import {
   getStorageHomepageCategory,
   isImageStorageItem,
+  isVideoStorageItem,
   type HomepageMediaCategory,
 } from '@/lib/storage-items';
 import { invalidateClientCachedData } from '@/lib/client-cache';
@@ -951,7 +952,14 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
             <div className="space-y-6">
               {/* Charts Section */}
               <div className={`rounded-2xl border p-6 backdrop-blur-xl transition-all duration-300 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85 shadow-xl shadow-black/30' : 'border-slate-200/80 bg-white/85 shadow-lg shadow-slate-200/50'}`}>
-                <DashboardCharts isDarkMode={isDarkMode} artists={artists} downloadRegions={downloadRegions} totalUploads={totalUploads} membersCount={members.length} />
+                <DashboardCharts
+                  isDarkMode={isDarkMode}
+                  artists={artists}
+                  downloadRegions={downloadRegions}
+                  totalAudios={totalUploads}
+                  videosCount={storageItems.filter(isVideoStorageItem).length}
+                  membersCount={members.length}
+                />
               </div>
             </div>
           )}
@@ -1753,7 +1761,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     <svg className="h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M4 7v10c0 2.21 3.58 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.58 4 8 4s8-1.79 8-4M4 7c0-2.21 3.58-4 8-4s8 1.79 8-4m0 5c0 2.21-3.58 4-8 4s-8-1.79-8-4" />
                     </svg>
-                    <span className="text-xs font-semibold text-indigo-400">Live Usage</span>
+                    <span className="text-xs font-semibold text-indigo-400">
+                      {process.env.NEXT_PUBLIC_STATIC_EXPORT === '1' ? 'Static Snapshot' : 'Live Usage'}
+                    </span>
                   </div>
                 </div>
 
@@ -1764,7 +1774,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       <p className="mt-1 text-3xl font-bold tracking-tight">{formatBytes(driveStorage.used)}</p>
                     </div>
                     <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                      Combined local uploads and configured storage
+                      {process.env.NEXT_PUBLIC_STATIC_EXPORT === '1'
+                        ? 'Packaged local uploads in this GitHub Pages build'
+                        : 'Combined local uploads and configured storage'}
                     </p>
                   </div>
                 )}

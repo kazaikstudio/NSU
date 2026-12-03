@@ -7,7 +7,6 @@ The files in this folder are the local database used when PostgreSQL is not conf
 | `schema.json` | Table/column definitions (JSON mirror of `schema.sql`, plus `pinned` and `featured_artist_id` that the app adds at runtime). |
 | `artists.json` | Rows for the `artists` table. |
 | `members.json` | Rows for the `members` table. |
-| `artist_follows.json` | Rows for the `artist_follows` table. |
 | `artist_media.json` | Rows for the `artist_media` table. |
 | `storage_items.json` | Rows for the `storage_items` table. |
 | `activity_logs.json` | Rows for the `activity_logs` table. |

@@ -251,15 +251,11 @@ const schemaBatches: string[] = [
       tracks_count INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Active',
       bio TEXT DEFAULT '',
-      followers INTEGER DEFAULT 0,
       featured_track TEXT DEFAULT '',
-      monthly_listeners INTEGER DEFAULT 0,
       banner_url TEXT,
       profile_url TEXT,
       artist_id TEXT,
-      email TEXT,
       total_downloads INTEGER NOT NULL DEFAULT 0,
-      total_plays INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
@@ -301,12 +297,6 @@ const schemaBatches: string[] = [
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE TABLE IF NOT EXISTS artist_follows (
-      artist_id TEXT NOT NULL,
-      subscriber_id TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      PRIMARY KEY (artist_id, subscriber_id)
-    );
     CREATE TABLE IF NOT EXISTS storage_items (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -323,23 +313,23 @@ const schemaBatches: string[] = [
   `
     ALTER TABLE artists
     ADD COLUMN IF NOT EXISTS artist_id TEXT,
-    ADD COLUMN IF NOT EXISTS email TEXT,
     ADD COLUMN IF NOT EXISTS tracks_count INTEGER NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS total_downloads INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS total_plays INTEGER NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'Active',
     ADD COLUMN IF NOT EXISTS bio TEXT DEFAULT '',
-    ADD COLUMN IF NOT EXISTS followers INTEGER DEFAULT 0,
     ADD COLUMN IF NOT EXISTS featured_track TEXT DEFAULT '',
-    ADD COLUMN IF NOT EXISTS monthly_listeners INTEGER DEFAULT 0,
     ADD COLUMN IF NOT EXISTS banner_url TEXT,
     ADD COLUMN IF NOT EXISTS profile_url TEXT,
     ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+    ALTER TABLE artists
+    DROP COLUMN IF EXISTS email,
+    DROP COLUMN IF EXISTS followers,
+    DROP COLUMN IF EXISTS monthly_listeners,
+    DROP COLUMN IF EXISTS total_plays;
   `,
   `
     ALTER TABLE artists
-    ALTER COLUMN artist_id DROP NOT NULL,
-    ALTER COLUMN email DROP NOT NULL;
+    ALTER COLUMN artist_id DROP NOT NULL;
   `,
   `
     ALTER TABLE artist_media

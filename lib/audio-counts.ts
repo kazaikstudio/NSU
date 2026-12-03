@@ -3,7 +3,6 @@ export interface TrackCountsSnapshot {
   playCount?: number;
   downloadCount?: number;
   artist?: string;
-  artistTotalPlays?: number;
   artistTotalDownloads?: number;
 }
 

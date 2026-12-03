@@ -16,9 +16,7 @@ async function ensureArtistsTable() {
         tracks_count INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'Active',
         bio TEXT DEFAULT '',
-        followers INTEGER DEFAULT 0,
         featured_track TEXT DEFAULT '',
-        monthly_listeners INTEGER DEFAULT 0,
         banner_url TEXT,
         profile_url TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -29,22 +27,26 @@ async function ensureArtistsTable() {
     await client.query(`
       ALTER TABLE artists
       ADD COLUMN IF NOT EXISTS artist_id TEXT,
-      ADD COLUMN IF NOT EXISTS email TEXT,
       ADD COLUMN IF NOT EXISTS tracks_count INTEGER NOT NULL DEFAULT 0,
       ADD COLUMN IF NOT EXISTS total_downloads INTEGER NOT NULL DEFAULT 0,
       ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'Active',
       ADD COLUMN IF NOT EXISTS bio TEXT DEFAULT '',
-      ADD COLUMN IF NOT EXISTS followers INTEGER DEFAULT 0,
       ADD COLUMN IF NOT EXISTS featured_track TEXT DEFAULT '',
-      ADD COLUMN IF NOT EXISTS monthly_listeners INTEGER DEFAULT 0,
       ADD COLUMN IF NOT EXISTS banner_url TEXT,
       ADD COLUMN IF NOT EXISTS profile_url TEXT
     `);
 
     await client.query(`
       ALTER TABLE artists
-      ALTER COLUMN artist_id DROP NOT NULL,
-      ALTER COLUMN email DROP NOT NULL
+      DROP COLUMN IF EXISTS email,
+      DROP COLUMN IF EXISTS followers,
+      DROP COLUMN IF EXISTS monthly_listeners,
+      DROP COLUMN IF EXISTS total_plays
+    `);
+
+    await client.query(`
+      ALTER TABLE artists
+      ALTER COLUMN artist_id DROP NOT NULL
     `);
   } finally {
     client.release();
