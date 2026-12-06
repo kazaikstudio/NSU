@@ -601,26 +601,6 @@
       "created_at": "2026-12-06T15:10:54.196Z"
     },
     {
-      "id": "media-1796570035707-rj6w82",
-      "artist_id": "artist-row-1796149070443-8vk0h7",
-      "kind": "profile",
-      "title": "Artist Profile",
-      "album": null,
-      "file_name": "Noll Dancer.jpg",
-      "mime_type": "image/jpeg",
-      "file_url": "/api/uploads/Pic/1796570035357-7b3ea699-Noll-Dancer.jpg",
-      "drive_file_id": "1796570035357-7b3ea699-Noll-Dancer.jpg",
-      "play_count": 0,
-      "download_count": 0,
-      "thumbnail_url": null,
-      "thumbnail_drive_file_id": null,
-      "featured_artist_name": null,
-      "featured_artist_id": null,
-      "sort_order": 0,
-      "pinned": false,
-      "created_at": "2026-12-06T15:13:55.708Z"
-    },
-    {
       "id": "media-1796570058955-v8rnkf",
       "artist_id": "artist-row-1796142195040-ksa0bx",
       "kind": "profile",
@@ -999,6 +979,26 @@
       "sort_order": 3,
       "pinned": false,
       "created_at": "2026-12-06T15:25:06.636Z"
+    },
+    {
+      "id": "media-1796570973204-0glu8b",
+      "artist_id": "artist-row-1796149070443-8vk0h7",
+      "kind": "profile",
+      "title": "Artist Profile",
+      "album": null,
+      "file_name": "fc9bf626931b34ace58628e5a61adf06.jpg",
+      "mime_type": "image/jpeg",
+      "file_url": "/api/uploads/Pic/1796570973203-8c961c04-fc9bf626931b34ace58628e5a61adf06.jpg",
+      "drive_file_id": "1796570973203-8c961c04-fc9bf626931b34ace58628e5a61adf06.jpg",
+      "play_count": 0,
+      "download_count": 0,
+      "thumbnail_url": null,
+      "thumbnail_drive_file_id": null,
+      "featured_artist_name": null,
+      "featured_artist_id": null,
+      "sort_order": 0,
+      "pinned": false,
+      "created_at": "2026-12-06T15:29:33.204Z"
     }
   ]
 }
