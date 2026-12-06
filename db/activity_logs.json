@@ -431,6 +431,190 @@
       "entity_id": "storage-1796331131385-tsl8an",
       "description": "Added storage record Wene by Davincy ft Suzzy Official-Video)2026",
       "created_at": "2026-12-03T20:52:11.624Z"
+    },
+    {
+      "id": 55,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796569854196-fl2cge",
+      "description": "Replaced profile file suzzy.jpg for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-06T15:10:55.108Z"
+    },
+    {
+      "id": 56,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796570035707-rj6w82",
+      "description": "Replaced profile file Noll Dancer.jpg for artist artist-row-1796149070443-8vk0h7",
+      "created_at": "2026-12-06T15:13:56.730Z"
+    },
+    {
+      "id": 57,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796570058955-v8rnkf",
+      "description": "Replaced profile file Noll Dancer.jpg for artist artist-row-1796142195040-ksa0bx",
+      "created_at": "2026-12-06T15:14:19.012Z"
+    },
+    {
+      "id": 58,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570227133-lu3gih",
+      "description": "Uploaded track file TELA LOBO BY BOY LABZ-AUDIO-2025-in-gbr-bonna pro-0776714457-.mp3 for artist artist-row-1796142161873-wpr7uz",
+      "created_at": "2026-12-06T15:17:07.155Z"
+    },
+    {
+      "id": 59,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570248575-l4waji",
+      "description": "Uploaded track file PI LABER BY BOY LABZ FT WIZY BLAQ FINS.mp3 for artist artist-row-1796142161873-wpr7uz and shared with artist artist-row-1796142254148-1stwsh",
+      "created_at": "2026-12-06T15:17:28.594Z"
+    },
+    {
+      "id": 60,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570297474-xccujn",
+      "description": "Uploaded track file NYOM PA MAKOSA....WIZY BLAQ X BOY LABZ.mp3 for artist artist-row-1796142161873-wpr7uz and shared with artist artist-row-1796142254148-1stwsh",
+      "created_at": "2026-12-06T15:18:17.524Z"
+    },
+    {
+      "id": 61,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570321769-qj08xd",
+      "description": "Uploaded track file LYELI OLOYA ENSIO BY ROSAMILA PALALAM FT BOY LABZ -AUDIO- OUT-2025.mp3 for artist artist-row-1796142161873-wpr7uz",
+      "created_at": "2026-12-06T15:18:41.807Z"
+    },
+    {
+      "id": 62,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570378502-ozayro",
+      "description": "Uploaded track file LYELI MEGO ARACH SHARAH BY WIZY BLAQ X BOY LABZ.mp3 for artist artist-row-1796142161873-wpr7uz and shared with artist artist-row-1796142254148-1stwsh",
+      "created_at": "2026-12-06T15:19:38.510Z"
+    },
+    {
+      "id": 63,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570393130-uufgi2",
+      "description": "Uploaded track file LYELI MEGO ABOL HELLEN BY BOY LABZ (Official-Video).mp3 for artist artist-row-1796142161873-wpr7uz",
+      "created_at": "2026-12-06T15:19:53.174Z"
+    },
+    {
+      "id": 64,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570408958-tct2ez",
+      "description": "Uploaded track file LYELI KUMAKECH BOSSCO-BOY LABZ FT WIZY BLAQ.mp3 for artist artist-row-1796142161873-wpr7uz and shared with artist artist-row-1796142254148-1stwsh",
+      "created_at": "2026-12-06T15:20:08.995Z"
+    },
+    {
+      "id": 65,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570423029-8llpp5",
+      "description": "Uploaded track file LYEL PA OLANYA BY BOY LABZ FT WIZY BLAQ...mp3 for artist artist-row-1796142161873-wpr7uz and shared with artist artist-row-1796142254148-1stwsh",
+      "created_at": "2026-12-06T15:20:23.051Z"
+    },
+    {
+      "id": 66,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570435394-1gw0g5",
+      "description": "Uploaded track file KODI PA LUO- BOY LABZ.mp3 for artist artist-row-1796142161873-wpr7uz",
+      "created_at": "2026-12-06T15:20:35.424Z"
+    },
+    {
+      "id": 67,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570459883-1ff6th",
+      "description": "Uploaded track file HON AKELLO LUCY-IRENNA PK X BOY LABZ.mp3 for artist artist-row-1796142161873-wpr7uz",
+      "created_at": "2026-12-06T15:20:59.914Z"
+    },
+    {
+      "id": 68,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570495306-vzu4gf",
+      "description": "Uploaded track file BALALO BY BOY LABZ.mp3 for artist artist-row-1796142161873-wpr7uz",
+      "created_at": "2026-12-06T15:21:35.337Z"
+    },
+    {
+      "id": 69,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570524669-17we3u",
+      "description": "Uploaded track file Loka pa mar-Boy Labz.mp3 for artist artist-row-1796142161873-wpr7uz",
+      "created_at": "2026-12-06T15:22:04.701Z"
+    },
+    {
+      "id": 70,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570547172-6wvfhs",
+      "description": "Uploaded track file Cwinya Laber By Boy Labz X Suzzy Boy.mp3 for artist artist-row-1796142161873-wpr7uz and shared with artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-06T15:22:27.191Z"
+    },
+    {
+      "id": 71,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570620002-xfa1dc",
+      "description": "Uploaded track file Wanpokwe - Kingstonz Di Rap Mess[Northern Buzz].mp3 for artist artist-row-1796142195040-ksa0bx",
+      "created_at": "2026-12-06T15:23:40.010Z"
+    },
+    {
+      "id": 72,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570636846-j2k3rz",
+      "description": "Uploaded track file Born One - Kingstonz Di Rap Mess[Northern Buzz] (1).mp3 for artist artist-row-1796142195040-ksa0bx",
+      "created_at": "2026-12-06T15:23:56.869Z"
+    },
+    {
+      "id": 73,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570658341-tn79i4",
+      "description": "Uploaded track file Party mood vibes _ Kingstonz.mp3 for artist artist-row-1796142195040-ksa0bx",
+      "created_at": "2026-12-06T15:24:18.356Z"
+    },
+    {
+      "id": 74,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796570706635-ky0tn4",
+      "description": "Uploaded track file KINGSTONZ DE RAP MESS.mp3 for artist artist-row-1796142195040-ksa0bx",
+      "created_at": "2026-12-06T15:25:06.645Z"
+    },
+    {
+      "id": 75,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "artist-row-1796142195040-ksa0bx",
+      "description": "Reordered 5 tracks for artist artist-row-1796142195040-ksa0bx",
+      "created_at": "2026-12-06T15:25:13.927Z"
+    },
+    {
+      "id": 76,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "artist-row-1796142195040-ksa0bx",
+      "description": "Reordered 5 tracks for artist artist-row-1796142195040-ksa0bx",
+      "created_at": "2026-12-06T15:25:14.224Z"
+    },
+    {
+      "id": 77,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "artist-row-1796142195040-ksa0bx",
+      "description": "Reordered 5 tracks for artist artist-row-1796142195040-ksa0bx",
+      "created_at": "2026-12-06T15:25:34.249Z"
     }
   ]
 }
