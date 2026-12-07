@@ -11,7 +11,7 @@ import Pined from './Pined';
 import { usePinnedTrackFileUrls, usePinnedTracksLoaded } from '@/lib/pinned-tracks';
 import { readCachedData, writeCachedData } from '@/lib/client-cache';
 import { fetchAudioData, type AudioPageResponse } from '@/lib/audio-data';
-import { primeAudioStart } from '@/lib/audio-preload';
+import { isSameAudioSource, primeAudioStart } from '@/lib/audio-preload';
 import { openAudioPlayer } from '@/lib/audio-player';
 import { subscribeTrackCounts, type TrackCountsSnapshot } from '@/lib/audio-counts';
 import { extractStoredFileId, getStoredThumbnailUrl, recordTrackPlay } from '@/lib/media-url';
@@ -586,7 +586,7 @@ export default function AudioCardsLatest() {
       // If this file is already the element's loaded/loading source (hover
       // priming), don't reassign it — resetting src aborts the in-flight
       // fetch and forces a slow restart.
-      if (audio.currentSrc && audio.currentSrc !== track.fileUrl) {
+      if (!isSameAudioSource(audio, track.fileUrl)) {
         audio.src = track.fileUrl;
       }
 

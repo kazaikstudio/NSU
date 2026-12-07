@@ -807,6 +807,254 @@
       "entity_id": "media-1796661821801-1elj78",
       "description": "Uploaded track file CAN LOBO BY.... WIZY BLAQ.mp3 for artist artist-row-1796142254148-1stwsh",
       "created_at": "2026-12-07T16:43:41.941Z"
+    },
+    {
+      "id": 102,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674018414-6cjc2t",
+      "description": "Uploaded track file Wakodiko Suzzy Bwoy AP ft  Eizzo.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:06:58.501Z"
+    },
+    {
+      "id": 103,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "artist-row-1796059133400-lq4fbm",
+      "description": "Reordered 6 tracks for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:07:24.829Z"
+    },
+    {
+      "id": 104,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "artist-row-1796059133400-lq4fbm",
+      "description": "Reordered 6 tracks for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:07:40.550Z"
+    },
+    {
+      "id": 105,
+      "action": "deleted",
+      "entity_type": "track",
+      "entity_id": "media-1796143644006-1djatd",
+      "description": "Deleted media media-1796143644006-1djatd for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:07:46.342Z"
+    },
+    {
+      "id": 106,
+      "action": "deleted",
+      "entity_type": "track",
+      "entity_id": "media-1796126286305-dpx9gj",
+      "description": "Deleted media media-1796126286305-dpx9gj for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:07:50.207Z"
+    },
+    {
+      "id": 107,
+      "action": "deleted",
+      "entity_type": "track",
+      "entity_id": "media-1796126278967-nohxd1",
+      "description": "Deleted media media-1796126278967-nohxd1 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:07:54.760Z"
+    },
+    {
+      "id": 108,
+      "action": "deleted",
+      "entity_type": "track",
+      "entity_id": "media-1796126311119-odaj96",
+      "description": "Deleted media media-1796126311119-odaj96 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:07:57.156Z"
+    },
+    {
+      "id": 109,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674100491-ig84vy",
+      "description": "Uploaded track file Show me by suzzy boy Street banger.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:08:20.542Z"
+    },
+    {
+      "id": 110,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674115078-0lys8v",
+      "description": "Uploaded track file Marni by suzzy boy x afedah X puffycurd official.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:08:35.120Z"
+    },
+    {
+      "id": 111,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674161511-jhyclf",
+      "description": "Uploaded track file Keitam Pira Suzzy_abeliana ft Yong Starboyz.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:09:21.624Z"
+    },
+    {
+      "id": 112,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "media-1796674115078-0lys8v",
+      "description": "Updated media media-1796674115078-0lys8v for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:09:44.856Z"
+    },
+    {
+      "id": 113,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "media-1796674115078-0lys8v",
+      "description": "Updated media media-1796674115078-0lys8v for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:11:22.313Z"
+    },
+    {
+      "id": 114,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674300863-3aqqql",
+      "description": "Uploaded track file In Do Suzzy X Afeda.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:11:40.888Z"
+    },
+    {
+      "id": 115,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674345234-7tta28",
+      "description": "Uploaded track file Birthday pa susan mwaka -Walter payesu, Suzzy Ablianna and Virus Pro(demo).mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:12:25.251Z"
+    },
+    {
+      "id": 116,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674364674-mr9jrh",
+      "description": "Uploaded track file Nyeko Suzzy Abeliana ft Solty Ug.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:12:44.715Z"
+    },
+    {
+      "id": 117,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "media-1796674364674-mr9jrh",
+      "description": "Updated media media-1796674364674-mr9jrh for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:12:52.213Z"
+    },
+    {
+      "id": 118,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674388872-ah1a0r",
+      "description": "Uploaded track file Alolo _ Suzzy (Official Audio) 2024.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:13:08.913Z"
+    },
+    {
+      "id": 119,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674410103-phagz4",
+      "description": "Uploaded track file Pi Tema Suzzy Abeliana.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:13:30.155Z"
+    },
+    {
+      "id": 120,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674432904-hdy6qb",
+      "description": "Uploaded track file Myel - Suzzy x Levity_115700.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:13:52.938Z"
+    },
+    {
+      "id": 121,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674509237-xgafyv",
+      "description": "Uploaded track file Ki aguu na _ Suzzy Boy.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:15:09.299Z"
+    },
+    {
+      "id": 122,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674520299-tej17q",
+      "description": "Uploaded track file Bed Boo -Suzzy Boy.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:15:20.317Z"
+    },
+    {
+      "id": 123,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674535450-gmdkru",
+      "description": "Uploaded track file Wa Gamo - Suzzy Boy ft KK Aked .mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:15:35.483Z"
+    },
+    {
+      "id": 124,
+      "action": "uploaded",
+      "entity_type": "track",
+      "entity_id": "media-1796674545737-myks8a",
+      "description": "Uploaded track file Wene -Davincy ft Suzzy.mp3 for artist artist-row-1796059133400-lq4fbm",
+      "created_at": "2026-12-07T20:15:45.768Z"
+    },
+    {
+      "id": 125,
+      "action": "created",
+      "entity_type": "artist",
+      "entity_id": "artist-row-1796675058965-u6gx0s",
+      "description": "Created artist Tasha",
+      "created_at": "2026-12-07T20:24:19.354Z"
+    },
+    {
+      "id": 126,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "artist-row-1796123797089-0zeafo",
+      "description": "Reordered 4 tracks for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-07T20:24:49.843Z"
+    },
+    {
+      "id": 127,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "artist-row-1796123797089-0zeafo",
+      "description": "Reordered 4 tracks for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-07T20:25:03.321Z"
+    },
+    {
+      "id": 128,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "media-1796123962788-uvdl7j",
+      "description": "Updated media media-1796123962788-uvdl7j for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-07T20:25:12.956Z"
+    },
+    {
+      "id": 129,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796675178040-c1gf1z",
+      "description": "Replaced banner file TASHA.jpg for artist artist-row-1796675058965-u6gx0s",
+      "created_at": "2026-12-07T20:26:18.264Z"
+    },
+    {
+      "id": 130,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796676827240-a28mkh",
+      "description": "Replaced profile file African Boy.jpg for artist artist-row-1796149070443-8vk0h7",
+      "created_at": "2026-12-07T20:53:47.411Z"
+    },
+    {
+      "id": 131,
+      "action": "replaced",
+      "entity_type": "artist_media",
+      "entity_id": "media-1796676853179-7t3aj7",
+      "description": "Replaced profile file download.jpg for artist artist-row-1796675058965-u6gx0s",
+      "created_at": "2026-12-07T20:54:13.250Z"
+    },
+    {
+      "id": 132,
+      "action": "updated",
+      "entity_type": "track",
+      "entity_id": "media-1796123962788-uvdl7j",
+      "description": "Updated media media-1796123962788-uvdl7j for artist artist-row-1796123797089-0zeafo",
+      "created_at": "2026-12-07T20:56:33.966Z"
     }
   ]
 }

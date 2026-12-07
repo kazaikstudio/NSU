@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getLocalUploadUsage, saveFileLocally } from '@/lib/local-storage';
+import { getLocalUploadUsage, saveFileLocally, type MediaStorageUsage } from '@/lib/local-storage';
 import { getConfiguredStorageEntries, uploadToBucket } from '@/lib/railway-storage';
 import { recordActivity } from '@/lib/activity';
 import {
@@ -112,6 +112,14 @@ async function loadStorageUsage() {
     const bucketUsed = bucketEntries.reduce((total, entry) => total + entry.used, 0);
     const bucketUsedInDrive = bucketEntries.reduce((total, entry) => total + entry.usedInDrive, 0);
     const bucketUsedInTrash = bucketEntries.reduce((total, entry) => total + entry.usedInTrash, 0);
+    const mediaStorageUsage: MediaStorageUsage = bucketEntries.reduce(
+      (total, entry) => ({
+        audios: total.audios + (entry.mediaUsage?.audios || 0),
+        videos: total.videos + (entry.mediaUsage?.videos || 0),
+        pictures: total.pictures + (entry.mediaUsage?.pictures || 0),
+      }),
+      { ...localUsage.mediaUsage },
+    );
     const localEntry = {
       label: 'Local uploads',
       used: localUsage.used,
@@ -129,12 +137,14 @@ async function loadStorageUsage() {
       },
       driveStorageError: '',
       driveStorageEntries: [localEntry, ...bucketEntries],
+      mediaStorageUsage,
     };
   } catch (error) {
     return {
       driveStorage: null,
       driveStorageError: error instanceof Error ? error.message : String(error),
       driveStorageEntries: [],
+      mediaStorageUsage: null,
     };
   }
 }
@@ -155,6 +165,7 @@ export async function GET(request: Request) {
     driveStorage: usageResult.driveStorage,
     driveStorageError: usageResult.driveStorageError,
     driveStorageEntries: usageResult.driveStorageEntries,
+    mediaStorageUsage: usageResult.mediaStorageUsage,
   });
 }
 

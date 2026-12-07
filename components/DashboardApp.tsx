@@ -76,6 +76,12 @@ interface DriveStorage {
   usedInTrash: number;
 }
 
+interface MediaStorageUsage {
+  audios: number;
+  videos: number;
+  pictures: number;
+}
+
 interface DownloadRegion {
   name: string;
   downloads: number;
@@ -101,6 +107,7 @@ interface DashboardDataCache {
   driveStorage: DriveStorage | null;
   driveStorageError: string;
   driveStorageEntries: Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>;
+  mediaStorageUsage: MediaStorageUsage | null;
   downloadRegions: DownloadRegion[];
 }
 
@@ -156,6 +163,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   const [driveStorage, setDriveStorage] = useState<DriveStorage | null>(() => dashboardDataCache?.driveStorage ?? null);
   const [driveStorageError, setDriveStorageError] = useState(() => dashboardDataCache?.driveStorageError ?? '');
   const [driveStorageEntries, setDriveStorageEntries] = useState<Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>>(() => dashboardDataCache?.driveStorageEntries ?? []);
+  const [mediaStorageUsage, setMediaStorageUsage] = useState<MediaStorageUsage | null>(() => dashboardDataCache?.mediaStorageUsage ?? null);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadType, setUploadType] = useState('music');
   const [selectedVideoCategory, setSelectedVideoCategory] = useState<HomepageMediaCategory>('official-videos');
@@ -202,6 +210,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
           setDriveStorage((data.driveStorage || null) as unknown as DriveStorage | null);
           setDriveStorageError(data.driveStorageError || '');
           setDriveStorageEntries((data.driveStorageEntries || []) as unknown as Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>);
+          setMediaStorageUsage(data.mediaStorageUsage || null);
           setDownloadRegions((data.downloadRegions || []) as unknown as DownloadRegion[]);
           dashboardDataCache = {
             artists: (data.artists || []) as unknown as Artist[],
@@ -211,6 +220,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
             driveStorage: (data.driveStorage || null) as unknown as DriveStorage | null,
             driveStorageError: data.driveStorageError || '',
             driveStorageEntries: (data.driveStorageEntries || []) as unknown as Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>,
+            mediaStorageUsage: data.mediaStorageUsage || null,
             downloadRegions: (data.downloadRegions || []) as unknown as DownloadRegion[],
           };
         } catch (error) {
@@ -257,6 +267,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         setDriveStorage(storageData.driveStorage || null);
         setDriveStorageError(storageData.driveStorageError || '');
         setDriveStorageEntries(storageData.driveStorageEntries || []);
+        setMediaStorageUsage(storageData.mediaStorageUsage || null);
         setDownloadRegions(regionsData.regions || []);
 
         dashboardDataCache = {
@@ -267,6 +278,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
           driveStorage: storageData.driveStorage || null,
           driveStorageError: storageData.driveStorageError || '',
           driveStorageEntries: storageData.driveStorageEntries || [],
+          mediaStorageUsage: storageData.mediaStorageUsage || null,
           downloadRegions: regionsData.regions || [],
         };
       } catch (error) {
@@ -324,6 +336,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       driveStorage,
       driveStorageError,
       driveStorageEntries,
+      mediaStorageUsage,
       downloadRegions,
     };
   }, [
@@ -334,6 +347,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     driveStorage,
     driveStorageError,
     driveStorageEntries,
+    mediaStorageUsage,
     downloadRegions,
   ]);
 
@@ -351,15 +365,18 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         const nextDriveStorage = data.driveStorage || null;
         const nextDriveStorageError = data.driveStorageError || '';
         const nextDriveStorageEntries = data.driveStorageEntries || [];
+        const nextMediaStorageUsage = data.mediaStorageUsage || null;
         setDriveStorage(nextDriveStorage);
         setDriveStorageError(nextDriveStorageError);
         setDriveStorageEntries(nextDriveStorageEntries);
+        setMediaStorageUsage(nextMediaStorageUsage);
         if (dashboardDataCache) {
           dashboardDataCache = {
             ...dashboardDataCache,
             driveStorage: nextDriveStorage,
             driveStorageError: nextDriveStorageError,
             driveStorageEntries: nextDriveStorageEntries,
+            mediaStorageUsage: nextMediaStorageUsage,
           };
         }
       } catch (error) {
@@ -1778,6 +1795,24 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                         ? 'Packaged local uploads in this GitHub Pages build'
                         : 'Combined local uploads and configured storage'}
                     </p>
+                  </div>
+                )}
+
+                {mediaStorageUsage && (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                    {([
+                      { label: 'Audios', size: mediaStorageUsage.audios },
+                      { label: 'Videos', size: mediaStorageUsage.videos },
+                      { label: 'Pictures / Photos', size: mediaStorageUsage.pictures },
+                    ]).map((item) => (
+                      <div
+                        key={item.label}
+                        className={`flex items-center justify-between gap-3 rounded-xl border p-4 ${isDarkMode ? 'border-slate-800/80 bg-slate-950/40' : 'border-slate-200 bg-slate-50/50'}`}
+                      >
+                        <span className={`text-sm font-semibold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{item.label}</span>
+                        <span className="text-sm font-bold tabular-nums text-indigo-400">{formatBytes(item.size)} uploaded</span>
+                      </div>
+                    ))}
                   </div>
                 )}
 

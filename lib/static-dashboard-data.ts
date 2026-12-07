@@ -134,6 +134,14 @@ export async function loadStaticDashboardData() {
   const driveStorage = Number.isFinite(storageUsed) && storageUsed >= 0
     ? { used: storageUsed, limit: null, usedInDrive: storageUsed, usedInTrash: 0 }
     : null;
+  const mediaUsage = storageUsageDb.rows[0]?.mediaUsage;
+  const mediaStorageUsage = mediaUsage && typeof mediaUsage === 'object'
+    ? {
+      audios: Number(mediaUsage.audios) || 0,
+      videos: Number(mediaUsage.videos) || 0,
+      pictures: Number(mediaUsage.pictures) || 0,
+    }
+    : null;
 
   return {
     artists,
@@ -145,6 +153,7 @@ export async function loadStaticDashboardData() {
     driveStorageEntries: driveStorage
       ? [{ label: 'Packaged uploads', used: storageUsed, limit: null, usedInDrive: storageUsed, usedInTrash: 0 }]
       : [],
+    mediaStorageUsage,
     downloadRegions: regions,
   };
 }

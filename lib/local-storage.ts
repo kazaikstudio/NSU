@@ -13,6 +13,12 @@ export type LocalUploadFolder = 'Pic' | 'Audios' | 'videos';
 
 export const localUploadFolders: LocalUploadFolder[] = ['Pic', 'Audios', 'videos'];
 
+export type MediaStorageUsage = {
+  audios: number;
+  videos: number;
+  pictures: number;
+};
+
 const extensionByMimeType: Record<string, string> = {
   'audio/aac': '.aac',
   'audio/flac': '.flac',
@@ -29,6 +35,24 @@ const extensionByMimeType: Record<string, string> = {
   'video/quicktime': '.mov',
   'video/webm': '.webm',
 };
+
+function getMediaCategory(filePath: string, root: string): keyof MediaStorageUsage {
+  const relativePath = path.relative(root, filePath);
+  const rootFolder = path.basename(root).toLowerCase();
+  const firstFolder = relativePath.split(path.sep)[0]?.toLowerCase();
+  const folder = ['pic', 'pics', 'picture', 'pictures', 'images', 'members'].includes(rootFolder)
+    ? rootFolder
+    : firstFolder;
+  const extension = path.extname(filePath).toLowerCase();
+
+  if (['audio', 'audios', 'music'].includes(folder || '') || ['.aac', '.flac', '.m4a', '.mp3', '.ogg', '.wav'].includes(extension)) {
+    return 'audios';
+  }
+  if (['video', 'videos'].includes(folder || '') || ['.avi', '.mkv', '.mov', '.mp4', '.webm'].includes(extension)) {
+    return 'videos';
+  }
+  return 'pictures';
+}
 
 function sanitizeLocalFileName(name: string) {
   return name
@@ -51,6 +75,7 @@ export async function getLocalUploadUsage(
   const visitedFiles = new Set<string>();
   let files = 0;
   let used = 0;
+  const mediaUsage: MediaStorageUsage = { audios: 0, videos: 0, pictures: 0 };
 
   async function visitDirectory(directory: string): Promise<void> {
     let entries;
@@ -74,6 +99,7 @@ export async function getLocalUploadUsage(
           const stat = await fs.stat(filePath);
           files += 1;
           used += stat.size;
+          mediaUsage[getMediaCategory(filePath, directory)] += stat.size;
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
         }
@@ -85,7 +111,7 @@ export async function getLocalUploadUsage(
     await visitDirectory(directory);
   }
 
-  return { files, used };
+  return { files, used, mediaUsage };
 }
 
 // Media is grouped by type so the files are easy to inspect on disk. Anything

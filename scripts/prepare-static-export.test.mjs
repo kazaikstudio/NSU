@@ -41,9 +41,13 @@ test("static export records the size of packaged uploads", () => {
   try {
     mkdirSync(join(fixtureRoot, "db"), { recursive: true });
     mkdirSync(join(fixtureRoot, "Storage", "Pic"), { recursive: true });
+    mkdirSync(join(fixtureRoot, "Storage", "Audios"), { recursive: true });
+    mkdirSync(join(fixtureRoot, "Storage", "videos"), { recursive: true });
     writeFileSync(join(fixtureRoot, "db", "artist_media.json"), JSON.stringify({ rows: [] }));
     writeFileSync(join(fixtureRoot, "db", "storage_items.json"), JSON.stringify({ rows: [] }));
     writeFileSync(join(fixtureRoot, "Storage", "Pic", "sample.jpg"), "test-image");
+    writeFileSync(join(fixtureRoot, "Storage", "Audios", "sample.mp3"), "audio");
+    writeFileSync(join(fixtureRoot, "Storage", "videos", "sample.mp4"), "video-data");
 
     const result = spawnSync(process.execPath, [scriptPath], {
       cwd: fixtureRoot,
@@ -53,7 +57,10 @@ test("static export records the size of packaged uploads", () => {
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
     const usage = JSON.parse(readFileSync(join(fixtureRoot, "public", "db", "storage_usage.json"), "utf8"));
-    assert.deepEqual(usage.rows, [{ used: 10 }]);
+    assert.deepEqual(usage.rows, [{
+      used: 25,
+      mediaUsage: { audios: 5, videos: 10, pictures: 10 },
+    }]);
   } finally {
     rmSync(fixtureRoot, { recursive: true, force: true });
   }

@@ -63,7 +63,7 @@
     {
       "id": "artist-row-1796142232735-yx0nlf",
       "name": "Yammy Nix",
-      "genre": "Afrobeat & Afro Dancehall",
+      "genre": "Dancehall",
       "tracks_count": 0,
       "status": "Active",
       "bio": "",
@@ -73,7 +73,7 @@
       "artist_id": "artist-1796142232735-ewotpn",
       "total_downloads": 67,
       "created_at": "2026-12-01T16:23:52.736Z",
-      "updated_at": "2026-12-01T16:23:52.736Z"
+      "updated_at": "2026-12-07T19:24:50.187Z"
     },
     {
       "id": "artist-row-1796142254148-1stwsh",
@@ -129,12 +129,26 @@
       "bio": "",
       "featured_track": "",
       "banner_url": "/api/uploads/Pic/1796149089083-5d3fc6dd-KAITALI-MOHO.jpg",
-      "profile_url": "/api/uploads/Pic/1796570973203-8c961c04-fc9bf626931b34ace58628e5a61adf06.jpg",
+      "profile_url": "/api/uploads/Pic/1796676827238-10472652-African-Boy.jpg",
       "artist_id": "artist-1796149070443-niyw8l",
       "total_downloads": 20,
       "created_at": "2026-12-01T18:17:50.443Z",
       "updated_at": "2026-12-01T18:17:50.443Z"
+    },
+    {
+      "id": "artist-row-1796675058965-u6gx0s",
+      "name": "Tasha",
+      "genre": "Love Redeem/RnB",
+      "tracks_count": 0,
+      "status": "Active",
+      "bio": "",
+      "featured_track": "",
+      "banner_url": "/api/uploads/Pic/1796675178033-e519981f-TASHA.jpg",
+      "profile_url": "/api/uploads/Pic/1796676853178-703bbd54-download.jpg",
+      "artist_id": "artist-1796675058965-nenafv",
+      "total_downloads": 20,
+      "created_at": "2026-12-07T20:24:18.966Z",
+      "updated_at": "2026-12-07T20:47:04.624Z"
     }
   ]
 }
-

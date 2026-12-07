@@ -34,10 +34,11 @@ function getStaticVideoParams() {
 }
 
 function getDirectoryUsage(directory) {
-  if (!existsSync(directory)) return { used: 0 };
+  if (!existsSync(directory)) return { used: 0, mediaUsage: { audios: 0, videos: 0, pictures: 0 } };
 
   const pendingDirectories = [directory];
   let used = 0;
+  const mediaUsage = { audios: 0, videos: 0, pictures: 0 };
 
   while (pendingDirectories.length > 0) {
     const currentDirectory = pendingDirectories.pop();
@@ -46,12 +47,24 @@ function getDirectoryUsage(directory) {
       if (entry.isDirectory()) {
         pendingDirectories.push(filePath);
       } else if (entry.isFile()) {
-        used += statSync(filePath).size;
+        const size = statSync(filePath).size;
+        const relativePath = filePath.slice(directory.length + 1).split(/[\\/]/);
+        const folder = relativePath[0]?.toLowerCase();
+        const extension = entry.name.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] || "";
+        const category = ["audio", "audios", "music"].includes(folder) ||
+          [".aac", ".flac", ".m4a", ".mp3", ".ogg", ".wav"].includes(extension)
+          ? "audios"
+          : ["video", "videos"].includes(folder) ||
+            [".avi", ".mkv", ".mov", ".mp4", ".webm"].includes(extension)
+            ? "videos"
+            : "pictures";
+        used += size;
+        mediaUsage[category] += size;
       }
     }
   }
 
-  return { used };
+  return { used, mediaUsage };
 }
 
 const patches = [

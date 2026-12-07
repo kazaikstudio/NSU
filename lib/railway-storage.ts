@@ -8,6 +8,7 @@ import {
   S3ServiceException,
 } from '@aws-sdk/client-s3';
 import { randomUUID } from 'crypto';
+import type { MediaStorageUsage } from '@/lib/local-storage';
 
 type StorageUpload = {
   name: string;
@@ -20,6 +21,7 @@ export type BucketStorageUsage = {
   limit: number | null;
   usedInDrive: number;
   usedInTrash: number;
+  mediaUsage: MediaStorageUsage;
 };
 
 const BUCKET_KEY_PREFIX = 'media-';
@@ -245,6 +247,7 @@ export async function getBucketStorageUsage(): Promise<BucketStorageUsage> {
   const client = getBucketClient();
 
   let used = 0;
+  const mediaUsage: MediaStorageUsage = { audios: 0, videos: 0, pictures: 0 };
   let continuationToken: string | undefined;
 
   do {
@@ -256,13 +259,25 @@ export async function getBucketStorageUsage(): Promise<BucketStorageUsage> {
     );
 
     for (const object of result.Contents ?? []) {
-      used += Number(object.Size || 0);
+      const size = Number(object.Size || 0);
+      const key = object.Key?.toLowerCase() || '';
+      const folder = key.split('/')[0];
+      const extension = key.match(/\.[a-z0-9]+$/)?.[0] || '';
+      const category = ['music', 'audio', 'audios'].includes(folder) ||
+        ['.aac', '.flac', '.m4a', '.mp3', '.ogg', '.wav'].includes(extension)
+        ? 'audios'
+        : ['video', 'videos'].includes(folder) ||
+          ['.avi', '.mkv', '.mov', '.mp4', '.webm'].includes(extension)
+          ? 'videos'
+          : 'pictures';
+      used += size;
+      mediaUsage[category] += size;
     }
 
     continuationToken = result.NextContinuationToken;
   } while (continuationToken);
 
-  return { used, limit: null, usedInDrive: used, usedInTrash: 0 };
+  return { used, limit: null, usedInDrive: used, usedInTrash: 0, mediaUsage };
 }
 
 export type ConfiguredStorageEntry = {
@@ -271,6 +286,7 @@ export type ConfiguredStorageEntry = {
   limit: number | null;
   usedInDrive: number;
   usedInTrash: number;
+  mediaUsage?: MediaStorageUsage;
   error?: string;
 };
 

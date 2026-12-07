@@ -85,6 +85,15 @@ export async function PUT(request: Request, context: Context) {
     const featuredArtistName = isMultipart
       ? (body.get('featuredArtistName') as string | null)?.trim() || ''
       : typeof body?.featuredArtistName === 'string' ? body.featuredArtistName.trim() : '';
+    const hasFeaturedArtistName = isMultipart
+      ? body.has('featuredArtistName')
+      : body !== null && typeof body === 'object' && Object.prototype.hasOwnProperty.call(body, 'featuredArtistName');
+    const featuredArtistId = isMultipart
+      ? (body.get('featuredArtistId') as string | null)?.trim() || ''
+      : typeof body?.featuredArtistId === 'string' ? body.featuredArtistId.trim() : '';
+    const hasFeaturedArtistId = isMultipart
+      ? body.has('featuredArtistId')
+      : body !== null && typeof body === 'object' && Object.prototype.hasOwnProperty.call(body, 'featuredArtistId');
     const thumbnail = isMultipart ? body.get('thumbnail') : null;
 
     if (!title && !(thumbnail instanceof File)) {
@@ -92,6 +101,33 @@ export async function PUT(request: Request, context: Context) {
     }
 
     await ensureMediaTable();
+    const shouldUpdateFeaturedArtist = hasFeaturedArtistName || hasFeaturedArtistId;
+    let resolvedFeaturedArtistName = featuredArtistName;
+    let resolvedFeaturedArtistId: string | null = null;
+    if (shouldUpdateFeaturedArtist && featuredArtistId) {
+      const { rows: artistRows } = await pool.query<{ id: string; name: string }>(
+        'SELECT id::text AS id, name FROM artists WHERE id::text = $1',
+        [featuredArtistId]
+      );
+      if (artistRows.length === 0) {
+        return NextResponse.json({ error: 'Featured artist was not found' }, { status: 400 });
+      }
+      resolvedFeaturedArtistId = artistRows[0].id;
+      resolvedFeaturedArtistName = artistRows[0].name;
+    } else if (shouldUpdateFeaturedArtist && featuredArtistName) {
+      const { rows: artistRows } = await pool.query<{ id: string; name: string }>(
+        `SELECT id::text AS id, name FROM artists
+         WHERE LOWER(BTRIM(name)) = LOWER(BTRIM($1))
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [featuredArtistName]
+      );
+      if (artistRows[0]) {
+        resolvedFeaturedArtistId = artistRows[0].id;
+        resolvedFeaturedArtistName = artistRows[0].name;
+      }
+    }
+
     if (thumbnail instanceof File && !thumbnail.type.startsWith('image/')) {
       return NextResponse.json({ error: 'Thumbnail must be an image' }, { status: 400 });
     }
@@ -116,13 +152,17 @@ export async function PUT(request: Request, context: Context) {
       )
       : { rows: [] };
 
-    const { rows } = await pool.query<{ id: string; kind: string; title: string; album: string | null; fileName: string; fileUrl: string; thumbnailUrl: string | null; createdAt: string }>(
+    const { rows } = await pool.query<{ id: string; kind: string; title: string; album: string | null; featuredArtistName: string | null; featuredArtistId: string | null; fileName: string; fileUrl: string; thumbnailUrl: string | null; createdAt: string }>(
       `UPDATE artist_media
-       SET title = COALESCE(NULLIF($1, ''), title), album = COALESCE(NULLIF($2, ''), album),
-             featured_artist_name = NULLIF($3, ''), thumbnail_url = COALESCE($4, thumbnail_url), thumbnail_drive_file_id = COALESCE($5, thumbnail_drive_file_id)
-      WHERE id = $6 AND artist_id = $7
-           RETURNING id, kind, title, album, featured_artist_name AS "featuredArtistName", file_name AS "fileName", file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", created_at AS "createdAt"`,
-          [title, album, featuredArtistName, thumbnailUrl, thumbnailDriveFileId, mediaId, artistId]
+       SET title = COALESCE(NULLIF($1, ''), title),
+           album = COALESCE(NULLIF($2, ''), album),
+           featured_artist_name = CASE WHEN $3 THEN NULLIF($4, '') ELSE featured_artist_name END,
+           featured_artist_id = CASE WHEN $3 THEN NULLIF($5, '') ELSE featured_artist_id END,
+           thumbnail_url = COALESCE($6, thumbnail_url),
+           thumbnail_drive_file_id = COALESCE($7, thumbnail_drive_file_id)
+       WHERE id = $8 AND artist_id = $9
+       RETURNING id, kind, title, album, featured_artist_name AS "featuredArtistName", featured_artist_id AS "featuredArtistId", file_name AS "fileName", file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", created_at AS "createdAt"`,
+      [title, album, shouldUpdateFeaturedArtist, resolvedFeaturedArtistName, resolvedFeaturedArtistId, thumbnailUrl, thumbnailDriveFileId, mediaId, artistId]
     );
 
     if (rows.length === 0) {

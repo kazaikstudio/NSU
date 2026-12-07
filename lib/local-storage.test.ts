@@ -11,15 +11,22 @@ test('getLocalUploadUsage totals files across upload folders without double-coun
   try {
     const uploads = path.join(root, 'Storage');
     const pictures = path.join(uploads, 'Pic');
+    const audios = path.join(uploads, 'Audios');
     const videos = path.join(uploads, 'videos');
     await fs.mkdir(pictures, { recursive: true });
+    await fs.mkdir(audios, { recursive: true });
     await fs.mkdir(videos, { recursive: true });
     await fs.writeFile(path.join(pictures, 'photo.jpg'), Buffer.alloc(13));
+    await fs.writeFile(path.join(audios, 'track.mp3'), Buffer.alloc(17));
     await fs.writeFile(path.join(videos, 'clip.mp4'), Buffer.alloc(29));
 
     const usage = await getLocalUploadUsage([uploads, pictures, path.join(root, 'missing')]);
 
-    assert.deepEqual(usage, { files: 2, used: 42 });
+    assert.deepEqual(usage, {
+      files: 3,
+      used: 59,
+      mediaUsage: { audios: 17, videos: 29, pictures: 13 },
+    });
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

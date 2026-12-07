@@ -150,6 +150,7 @@ function ArtistDetailPageContent() {
   const [trackTitleDraft, setTrackTitleDraft] = useState('');
   const [trackAlbumDraft, setTrackAlbumDraft] = useState('');
   const [trackFeaturedArtistDraft, setTrackFeaturedArtistDraft] = useState('');
+  const [trackFeaturedArtistIdDraft, setTrackFeaturedArtistIdDraft] = useState('');
   const [isSavingTrack, setIsSavingTrack] = useState(false);
 
   // Thumbnail editing state
@@ -637,7 +638,10 @@ function ArtistDetailPageContent() {
     setEditingTrackId(track.id);
     setTrackTitleDraft(track.title);
     setTrackAlbumDraft(track.album || '');
-    setTrackFeaturedArtistDraft(track.featuredArtistName || '');
+    const databaseFeaturedArtist = allArtists.find((item) => item.id === track.featuredArtistId)
+      || allArtists.find((item) => item.name.trim().toLowerCase() === track.featuredArtistName?.trim().toLowerCase());
+    setTrackFeaturedArtistDraft((databaseFeaturedArtist || track.featuredArtistId) ? '' : track.featuredArtistName || '');
+    setTrackFeaturedArtistIdDraft(databaseFeaturedArtist?.id || track.featuredArtistId || '');
   };
 
   const handleSaveTrackEdit = async () => {
@@ -649,6 +653,10 @@ function ArtistDetailPageContent() {
       return;
     }
 
+    const databaseFeaturedArtist = allArtists.find((item) => item.id === trackFeaturedArtistIdDraft);
+    const featuredArtistName = databaseFeaturedArtist?.name || trackFeaturedArtistDraft.trim();
+    const featuredArtistId = databaseFeaturedArtist?.id || trackFeaturedArtistIdDraft;
+
     setIsSavingTrack(true);
     try {
       const response = await fetch(`/api/dashboard/artists/${artist.id}/media?mediaId=${encodeURIComponent(editingTrackId)}`, {
@@ -657,7 +665,8 @@ function ArtistDetailPageContent() {
         body: JSON.stringify({
           title: trimmedTitle,
           album: trackAlbumDraft.trim(),
-          featuredArtistName: trackFeaturedArtistDraft.trim(),
+          featuredArtistName,
+          featuredArtistId,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -668,13 +677,15 @@ function ArtistDetailPageContent() {
           ...track,
           title: trimmedTitle,
           album: trackAlbumDraft.trim() || 'Single',
-          featuredArtistName: trackFeaturedArtistDraft.trim() || null,
+          featuredArtistName: data.media?.featuredArtistName ?? (featuredArtistName || null),
+          featuredArtistId: data.media?.featuredArtistId ?? (featuredArtistId || null),
         }
         : track));
       setEditingTrackId(null);
       setTrackTitleDraft('');
       setTrackAlbumDraft('');
       setTrackFeaturedArtistDraft('');
+      setTrackFeaturedArtistIdDraft('');
       setProcessMessage('Track updated successfully.');
       setTimeout(() => setProcessMessage(''), 3000);
     } catch (error) {
@@ -855,6 +866,7 @@ function ArtistDetailPageContent() {
               setTrackTitleDraft('');
               setTrackAlbumDraft('');
               setTrackFeaturedArtistDraft('');
+              setTrackFeaturedArtistIdDraft('');
             }
           }}
           >
@@ -877,6 +889,7 @@ function ArtistDetailPageContent() {
                   setTrackTitleDraft('');
                   setTrackAlbumDraft('');
                   setTrackFeaturedArtistDraft('');
+                  setTrackFeaturedArtistIdDraft('');
                 }}
                 className="text-2xl leading-none text-slate-400 transition hover:text-white"
                 aria-label="Abort editing"
@@ -907,7 +920,19 @@ function ArtistDetailPageContent() {
                 />
               </div>
               <div>
-                <label htmlFor="edit-track-featured-artist-input" className="mb-1.5 block text-xs font-medium text-slate-300">Additional Artist</label>
+                <label htmlFor="edit-track-featured-artist-select" className="mb-1.5 block text-xs font-medium text-slate-300">Featured Artist from Database</label>
+                <select
+                  id="edit-track-featured-artist-select"
+                  value={trackFeaturedArtistIdDraft}
+                  onChange={(event) => setTrackFeaturedArtistIdDraft(event.target.value)}
+                  className="mb-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none focus:border-indigo-500"
+                >
+                  <option value="">— No featured artist —</option>
+                  {allArtists.map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+                <label htmlFor="edit-track-featured-artist-input" className="mb-1.5 block text-xs font-medium text-slate-300">Custom artist name (used only when no database artist is selected)</label>
                 <input
                   id="edit-track-featured-artist-input"
                   value={trackFeaturedArtistDraft}
