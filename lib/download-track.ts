@@ -3,16 +3,18 @@ import { reportTrackCounts } from '@/lib/audio-counts';
 import { buildAudioDownloadName, getAudioDownloadThumbnailUrl } from '@/lib/download';
 import { registerClientDownload } from '@/lib/download-controls';
 
-async function fetchCoverArt(url: string): Promise<ArrayBuffer | null> {
-  try {
-    const response = await fetch(url, { cache: 'no-store' });
-    if (!response.ok) return null;
-    const blob = await response.blob();
-    if (!blob.size) return null;
-    return await blob.arrayBuffer();
-  } catch {
-    return null;
+async function fetchCoverArt(url: string): Promise<ArrayBuffer> {
+  const response = await fetch(url, { cache: 'no-store' });
+  if (!response.ok) {
+    throw new Error(`Unable to load the default download thumbnail (status ${response.status}).`);
   }
+
+  const blob = await response.blob();
+  if (!blob.size) {
+    throw new Error('The default download thumbnail is empty.');
+  }
+
+  return blob.arrayBuffer();
 }
 
 function looksLikeMp3(head: Uint8Array) {
@@ -29,6 +31,7 @@ async function embedCoverArt(source: Blob, cover: ArrayBuffer, title: string, ar
     data: cover,
     description: 'Cover',
   });
+  writer.addTag();
   return writer.getBlob();
 }
 
@@ -190,14 +193,7 @@ export async function downloadTrackFile(options: TrackDownloadOptions): Promise<
     if (looksLikeMp3(headBytes)) {
       const coverUrl = getAudioDownloadThumbnailUrl();
       const cover = await fetchCoverArt(coverUrl);
-      if (cover) {
-        try {
-          downloadBlob = await embedCoverArt(baseBlob, cover, title, artist);
-        } catch (error) {
-          console.warn('Unable to embed cover art, downloading raw audio instead', error);
-          downloadBlob = baseBlob;
-        }
-      }
+      downloadBlob = await embedCoverArt(baseBlob, cover, title, artist);
     }
 
     const filename = resolvedFileName;

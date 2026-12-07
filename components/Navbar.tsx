@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Download, Moon, Sun, X } from 'lucide-react';
+import { Download, Moon, Sun, Trash2, X } from 'lucide-react';
 import { useClickOutside } from "./useClickOutside";
 import { usePathname, useRouter } from 'next/navigation';
 import { normalizeAppPathname } from '@/lib/normalize-app-pathname';
@@ -126,6 +126,11 @@ const Navbar = () => {
   const toggleDownloads = () => {
     setIsOpen(false);
     setIsDownloadsOpen((open) => !open);
+  };
+
+  const handleClearDownloads = () => {
+    setDownloadEntries([]);
+    window.localStorage.removeItem('nsu-download-history');
   };
 
   const activeDownloads = downloadEntries.filter((entry) => entry.status === 'downloading');
@@ -348,14 +353,27 @@ const Navbar = () => {
                   : 'Recent activity'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsDownloadsOpen(false)}
-              aria-label="Close downloads"
-              className="shrink-0 rounded-lg p-1.5 text-secondry transition hover:bg-gray-700/10 hover:text-primary dark:hover:bg-zinc-800"
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              {downloadEntries.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleClearDownloads}
+                  aria-label="Clear download history"
+                  title="Clear history"
+                  className="rounded-lg p-1.5 text-secondry transition hover:bg-rose-500/10 hover:text-rose-400"
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setIsDownloadsOpen(false)}
+                aria-label="Close downloads"
+                className="rounded-lg p-1.5 text-secondry transition hover:bg-gray-700/10 hover:text-primary dark:hover:bg-zinc-800"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <div className="max-h-64 overflow-y-auto py-1">
