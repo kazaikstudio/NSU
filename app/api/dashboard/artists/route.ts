@@ -112,7 +112,8 @@ export async function GET() {
         COUNT(media.id) FILTER (WHERE media.kind = 'track')::int AS "tracksCount",
         artists.total_downloads AS "totalDownloads",
         artists.status,
-        artists.profile_url AS "profileUrl"
+        artists.profile_url AS "profileUrl",
+        artists.created_at AS "createdAt"
       FROM artists
       LEFT JOIN artist_media AS media ON media.artist_id = artists.id::text
       GROUP BY artists.id, artists.name, artists.genre, artists.status, artists.profile_url, artists.created_at
@@ -128,6 +129,7 @@ export async function GET() {
         totalDownloads: Number(row.totalDownloads || 0),
         status: row.status || 'Active',
         profileUrl: row.profileUrl || null,
+        createdAt: row.createdAt,
       })),
     });
   } catch (error) {

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronRight, Mic2, Music } from 'lucide-react';
 import { getClientCachedData, readCachedData, writeCachedData } from '@/lib/client-cache';
 import { getArtistStatusStyle } from '@/lib/artist-status';
+import type { AudioSortOrder } from '@/lib/audio-sort';
 
 interface RegisteredArtist {
   id: string;
@@ -13,11 +14,12 @@ interface RegisteredArtist {
   tracksCount: number;
   status: string;
   profileUrl?: string | null;
+  createdAt?: string;
 }
 
 const CACHE_KEY = 'artist-list';
 
-export default function ArtistList({ searchTerm }: { searchTerm: string }) {
+export default function ArtistList({ searchTerm, sortOrder }: { searchTerm: string; sortOrder: AudioSortOrder }) {
   const [artists, setArtists] = useState<RegisteredArtist[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -49,6 +51,7 @@ export default function ArtistList({ searchTerm }: { searchTerm: string }) {
             tracksCount: Number(artist.tracksCount ?? 0),
             status: String(artist.status ?? 'Active'),
             profileUrl: (artist.profileUrl ?? null) as string | null,
+            createdAt: typeof artist.createdAt === 'string' ? artist.createdAt : undefined,
           })).filter((artist) => Boolean(artist.id));
           writeCachedData(CACHE_KEY, mapped);
           setArtists(mapped);
@@ -110,9 +113,22 @@ export default function ArtistList({ searchTerm }: { searchTerm: string }) {
   }, []);
 
   const normalizedSearch = searchTerm.trim().toLowerCase();
-  const filteredArtists = artists.filter((artist) =>
-    `${artist.name} ${artist.genre}`.toLowerCase().includes(normalizedSearch)
-  );
+  const filteredArtists = artists
+    .filter((artist) =>
+      `${artist.name} ${artist.genre}`.toLowerCase().includes(normalizedSearch)
+    )
+    .sort((left, right) => {
+      if (sortOrder === 'date') {
+        const leftDate = Date.parse(left.createdAt || '');
+        const rightDate = Date.parse(right.createdAt || '');
+        if (Number.isFinite(leftDate) && Number.isFinite(rightDate)) return rightDate - leftDate;
+        if (Number.isFinite(leftDate)) return -1;
+        if (Number.isFinite(rightDate)) return 1;
+        return 0;
+      }
+      const nameOrder = left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
+      return sortOrder === 'za' ? -nameOrder : nameOrder;
+    });
 
   const preloadArtist = (artistId: string) => {
     if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;

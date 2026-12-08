@@ -7,6 +7,7 @@ import DockBar from './DockBar';
 import ArtistList from './ArtistList';
 import { readCachedData, writeCachedData } from '@/lib/client-cache';
 import { fetchAudioData, readCachedAudioData } from '@/lib/audio-data';
+import { audioSortLabel, nextAudioSortOrder, type AudioSortOrder } from '@/lib/audio-sort';
 
 const AudioCardsLatest = dynamic(() => import('./AudioCardsLatest'), {
   ssr: false,
@@ -52,6 +53,25 @@ export default function AudioPageClient() {
   const [topArtists, setTopArtists] = useState<TrendingArtist[]>([]);
   const [musicCount, setMusicCount] = useState<number | null>(null);
   const [artistCount, setArtistCount] = useState<number | null>(null);
+  const [musicSortOrder, setMusicSortOrder] = useState<AudioSortOrder>('az');
+  const [artistSortOrder, setArtistSortOrder] = useState<AudioSortOrder>('az');
+  const [sortFeedback, setSortFeedback] = useState<{ tab: 'music' | 'artist'; order: AudioSortOrder } | null>(null);
+  const sortFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (sortFeedbackTimerRef.current) clearTimeout(sortFeedbackTimerRef.current);
+  }, []);
+
+  const cycleSortOrder = (tab: 'music' | 'artist') => {
+    const currentOrder = tab === 'music' ? musicSortOrder : artistSortOrder;
+    const nextOrder = nextAudioSortOrder(currentOrder);
+    if (tab === 'music') setMusicSortOrder(nextOrder);
+    else setArtistSortOrder(nextOrder);
+
+    setSortFeedback({ tab, order: nextOrder });
+    if (sortFeedbackTimerRef.current) clearTimeout(sortFeedbackTimerRef.current);
+    sortFeedbackTimerRef.current = setTimeout(() => setSortFeedback(null), 1600);
+  };
 
   useEffect(() => {
     const id = requestAnimationFrame(() => {
@@ -257,14 +277,20 @@ export default function AudioPageClient() {
       <div className="mt-4">
         <div className="flex items-center justify-between gap-4">
           {/* Left: active title + count */}
-          <span className="flex items-center gap-2 text-base font-bold text-primary">
+          <button
+            type="button"
+            onClick={() => cycleSortOrder(activeTab)}
+            aria-label={`Sort ${activeTab === 'music' ? 'music' : 'artists'} by ${audioSortLabel(activeTab === 'music' ? musicSortOrder : artistSortOrder)}`}
+            title="Click to change sort order"
+            className="flex items-center gap-2 text-base font-bold text-primary cursor-pointer"
+          >
             {activeTab === 'music'
               ? <Music2 size={16} className="shrink-0 text-navlink" />
               : <Mic2 size={16} className="shrink-0 text-navlink" />}
             {activeTab === 'music'
-              ? <>All Music{musicCount !== null && <span className="text-secondry/60 font-medium"> ({musicCount})</span>}</>
-              : <>All Artists{artistCount !== null && <span className="text-secondry/60 font-medium"> ({artistCount})</span>}</>}
-          </span>
+              ? <>All Music{(sortFeedback?.tab === 'music' || musicCount !== null) && <span className="text-secondry/60 font-medium"> ({sortFeedback?.tab === 'music' ? audioSortLabel(sortFeedback.order) : musicCount})</span>}</>
+              : <>All Artists{(sortFeedback?.tab === 'artist' || artistCount !== null) && <span className="text-secondry/60 font-medium"> ({sortFeedback?.tab === 'artist' ? audioSortLabel(sortFeedback.order) : artistCount})</span>}</>}
+          </button>
 
           {/* Right: single toggle button showing the inactive tab */}
           {activeTab === 'music' ? (
@@ -334,10 +360,10 @@ export default function AudioPageClient() {
 
       <div className="mt-2 max-w-8xl mx-auto">
         <div id="music-list-container" className={`grid grid-cols-1 w-full rounded-xl bg-mrow/30 overflow-hidden ${activeTab === 'music' ? '' : 'hidden'}`}>
-          <AudioTrackList searchTerm="" />
+          <AudioTrackList searchTerm="" sortOrder={musicSortOrder} />
         </div>
         <div id="artist-list-container" className={`grid grid-cols-1 w-full rounded-xl bg-mrow/30 overflow-hidden ${activeTab === 'artist' ? '' : 'hidden'}`}>
-          <ArtistList searchTerm={artistSearchTerm} />
+          <ArtistList searchTerm={artistSearchTerm} sortOrder={artistSortOrder} />
         </div>
       </div>
     </main>

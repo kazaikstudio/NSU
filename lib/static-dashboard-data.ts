@@ -67,6 +67,7 @@ export async function loadStaticDashboardData() {
     totalDownloads: Number(row.total_downloads || 0),
     status: row.status || 'Active',
     profileUrl: withBasePath(row.profile_url || null),
+    createdAt: row.created_at,
   }));
 
   // Merge any artists saved locally in the static build so edits persist across reloads.

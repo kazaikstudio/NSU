@@ -6,6 +6,7 @@ import { readCachedData, writeCachedData } from '@/lib/client-cache';
 import { fetchAudioData, readCachedAudioData } from '@/lib/audio-data';
 import { playerTrackFor } from '@/lib/audio-player';
 import { usePinnedTrackFileUrls } from '@/lib/pinned-tracks';
+import type { AudioSortOrder } from '@/lib/audio-sort';
 
 const CACHE_KEY = 'audio:tracks';
 const cachedTracks = readCachedData<AudioTrack[]>(CACHE_KEY);
@@ -61,7 +62,7 @@ async function fetchAudioTracks(): Promise<{ tracks: AudioTrack[]; fallback: boo
   };
 }
 
-export default function AudioTrackList({ searchTerm }: { searchTerm: string }) {
+export default function AudioTrackList({ searchTerm, sortOrder }: { searchTerm: string; sortOrder: AudioSortOrder }) {
   const [tracks, setTracks] = useState<AudioTrack[]>(
     cachedTracks ||
     (() => {
@@ -144,7 +145,16 @@ export default function AudioTrackList({ searchTerm }: { searchTerm: string }) {
       const leftPinRank = isTrackPinned(left.fileUrl) ? 0 : 1;
       const rightPinRank = isTrackPinned(right.fileUrl) ? 0 : 1;
       if (leftPinRank !== rightPinRank) return leftPinRank - rightPinRank;
-      return left.title.localeCompare(right.title, undefined, { sensitivity: 'base' });
+      if (sortOrder === 'date') {
+        const leftDate = Date.parse(left.createdAt);
+        const rightDate = Date.parse(right.createdAt);
+        if (Number.isFinite(leftDate) && Number.isFinite(rightDate)) return rightDate - leftDate;
+        if (Number.isFinite(leftDate)) return -1;
+        if (Number.isFinite(rightDate)) return 1;
+        return 0;
+      }
+      const titleOrder = left.title.localeCompare(right.title, undefined, { sensitivity: 'base' });
+      return sortOrder === 'za' ? -titleOrder : titleOrder;
     });
 
   const playerQueue = filteredTracks
