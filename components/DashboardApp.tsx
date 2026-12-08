@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { LayoutDashboard, Users, HardDrive, LogOut, Video, Image as ImageIcon } from 'lucide-react';
+import { LayoutDashboard, Users, HardDrive, LogOut, Video, Image as ImageIcon, Search } from 'lucide-react';
 import { clampUploadProgress, formatUploadStatusMessage } from '@/lib/talk-show-upload';
 import { getStoredThumbnailUrl } from '@/lib/media-url';
 import {
@@ -159,6 +159,12 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
 
   const [storageItems, setStorageItems] = useState<StorageItem[]>(() => dashboardDataCache?.storageItems ?? []);
   const videoLibraryItems = storageItems.filter((item) => !isImageStorageItem(item));
+  const pictureItems = storageItems.filter(isImageStorageItem);
+  const [videoSearchTerm, setVideoSearchTerm] = useState('');
+  const [pictureSearchTerm, setPictureSearchTerm] = useState('');
+  const filteredPictureItems = pictureItems.filter((item) =>
+    item.title.toLowerCase().includes(pictureSearchTerm.trim().toLowerCase())
+  );
   const [totalUploads, setTotalUploads] = useState(() => dashboardDataCache?.totalUploads ?? 0);
   const [driveStorage, setDriveStorage] = useState<DriveStorage | null>(() => dashboardDataCache?.driveStorage ?? null);
   const [driveStorageError, setDriveStorageError] = useState(() => dashboardDataCache?.driveStorageError ?? '');
@@ -170,6 +176,20 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [isPictureDragOver, setIsPictureDragOver] = useState(false);
+  const [selectedPictureId, setSelectedPictureId] = useState<string | null>(null);
+  const [selectedPictureTitle, setSelectedPictureTitle] = useState('');
+  const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
+  const [selectedVideoTitle, setSelectedVideoTitle] = useState('');
+  const selectedPicture = pictureItems.find((item) => item.id === selectedPictureId) ?? null;
+  const selectedVideo = videoLibraryItems.find((item) => item.id === selectedVideoId) ?? null;
+  const selectedVideoThumbnail = selectedVideo
+    ? getStorageThumbnailUrl(selectedVideo.file_url, selectedVideo.thumbnail_url)
+    : null;
+  const filteredVideoItems = videoLibraryItems.filter((item) =>
+    `${item.title} ${item.type} ${getStorageHomepageCategory(item) === 'official-videos' ? 'Official Videos' : 'Hot Comedies'}`
+      .toLowerCase()
+      .includes(videoSearchTerm.trim().toLowerCase())
+  );
   const [editingStorageItemId, setEditingStorageItemId] = useState<string | null>(null);
   const [editingStorageTitle, setEditingStorageTitle] = useState('');
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -189,7 +209,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     } else {
       setVideoUploadMessage(message);
     }
-  }, [storageItems]);
+  }, [storageItems, setVideoUploadMessage]);
 
   useEffect(() => {
     // Skip the network round-trip when data is already cached for this browser
@@ -748,7 +768,19 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     }
 
     await submitUpload(uploadFile, uploadTitle, uploadType, undefined, setUploadMessage);
-  }, [submitUpload, uploadFile, editingStorageItemId, editingStorageTitle, storageItems, uploadTitle, uploadType, setUploadFile, setUploadTitle]);
+  }, [
+    submitUpload,
+    uploadFile,
+    editingStorageItemId,
+    editingStorageTitle,
+    storageItems,
+    uploadTitle,
+    uploadType,
+    setEditingStorageItemId,
+    setEditingStorageTitle,
+    setUploadFile,
+    setUploadTitle,
+  ]);
 
   const handleDeleteStorageItem = useCallback(async (id: string) => {
     try {
@@ -760,6 +792,14 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
 
       setStorageItems((prev) => prev.filter((item) => item.id !== id));
       invalidateClientCachedData('home:uploads');
+      if (selectedPictureId === id) {
+        setSelectedPictureId(null);
+        setSelectedPictureTitle('');
+      }
+      if (selectedVideoId === id) {
+        setSelectedVideoId(null);
+        setSelectedVideoTitle('');
+      }
       if (editingStorageItemId === id) {
         setEditingStorageItemId(null);
         setEditingStorageTitle('');
@@ -768,7 +808,18 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     } catch (error) {
       setStorageItemMessage(id, error instanceof Error ? error.message : 'Unable to delete upload.');
     }
-  }, [editingStorageItemId, setStorageItemMessage]);
+  }, [
+    editingStorageItemId,
+    selectedPictureId,
+    setEditingStorageItemId,
+    setEditingStorageTitle,
+    selectedVideoId,
+    setSelectedPictureId,
+    setSelectedPictureTitle,
+    setSelectedVideoId,
+    setSelectedVideoTitle,
+    setStorageItemMessage,
+  ]);
 
   const handleThumbnailChange = useCallback(async (item: StorageItem, file: File | undefined) => {
     if (!file) return;
@@ -799,11 +850,12 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     } finally {
       setChangingThumbnailId(null);
     }
-  }, []);
+  }, [setVideoUploadMessage]);
 
-  const handleUpdateStorageItem = useCallback(async (id: string) => {
+  const handleUpdateStorageItem = useCallback(async (id: string, title = editingStorageTitle) => {
     try {
-      if (!editingStorageTitle.trim()) {
+      const nextTitle = title.trim();
+      if (!nextTitle) {
         setStorageItemMessage(id, 'Title cannot be empty');
         return;
       }
@@ -811,7 +863,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       const response = await fetch(`/api/dashboard/storage/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: editingStorageTitle }),
+        body: JSON.stringify({ title: nextTitle }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -819,7 +871,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       }
 
       setStorageItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, title: editingStorageTitle } : item))
+        prev.map((item) => (item.id === id ? { ...item, title: nextTitle } : item))
       );
       invalidateClientCachedData('home:uploads');
       setEditingStorageItemId(null);
@@ -828,7 +880,13 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     } catch (error) {
       setStorageItemMessage(id, error instanceof Error ? error.message : 'Unable to update upload.');
     }
-  }, [editingStorageTitle, setStorageItemMessage]);
+  }, [
+    editingStorageTitle,
+    setEditingStorageItemId,
+    setEditingStorageTitle,
+    setStorageItemMessage,
+    setStorageItems,
+  ]);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -959,12 +1017,6 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
 
       <main aria-label={`Dashboard for ${user.email}`} className="flex-1 overflow-y-auto p-8">
         <div className="mx-auto max-w-5xl">
-          <div className="mb-8 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.3em] text-indigo-400">{activePage.replace('-', ' ')}</p>
-            </div>
-          </div>
-
           {activePage === 'dashboard' && (
             <div className="space-y-6">
               {/* Charts Section */}
@@ -1238,14 +1290,10 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
 
           {activePage === 'pictures' && (
             <div className="space-y-6">
-              <section className={`rounded-2xl border p-6 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85' : 'border-slate-200 bg-white/85'}`}>
-                <h2 className="text-xl font-bold tracking-tight">Pictures</h2>
-                <p className={`mt-1 text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Upload images and manage the title and details shown in the public Pictures gallery.
-                </p>
-
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(250px,0.8fr)]">
+                <section className={`flex flex-col rounded-2xl border p-6 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85' : 'border-slate-200 bg-white/85'}`}>
                 <form
-                  className="mt-5"
+                  className="mt-5 flex flex-1 flex-col"
                   onSubmit={(event) => {
                     event.preventDefault();
                     void submitUpload(
@@ -1269,7 +1317,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       setIsPictureDragOver(false);
                       handlePictureFileSelection(event.dataTransfer.files[0] || null);
                     }}
-                    className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
+                    className={`group relative flex min-h-48 flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
                       isPictureDragOver
                         ? 'border-indigo-500 bg-indigo-500/10'
                         : isDarkMode
@@ -1302,7 +1350,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     )}
                   </label>
 
-                  <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
+                  <div className="mt-auto grid gap-3 pt-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                     <input
                       type="text"
                       value={uploadTitle}
@@ -1339,92 +1387,144 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     {pictureUploadMessage}
                   </p>
                 )}
-              </section>
+                </section>
+
+                <aside className={`flex h-full flex-col rounded-2xl border p-4 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85' : 'border-slate-200 bg-white/85'}`}>
+                    <h3 className="mb-3 text-base font-bold">Edit selected picture</h3>
+                    {selectedPicture ? (
+                      <>
+                    <div className="relative mb-3 aspect-[3/2] overflow-hidden rounded-lg bg-slate-950">
+                      <Image
+                        src={selectedPicture.file_url}
+                        alt={selectedPicture.title}
+                        fill
+                        unoptimized
+                        sizes="(max-width: 1024px) 100vw, 480px"
+                        className="object-contain"
+                      />
+                    </div>
+                    <label
+                      htmlFor="selected-picture-title"
+                      className={`mb-1.5 block text-xs font-semibold uppercase tracking-wide ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}
+                    >
+                      Picture title
+                    </label>
+                    <input
+                      id="selected-picture-title"
+                      type="text"
+                      value={selectedPictureTitle}
+                      onChange={(event) => setSelectedPictureTitle(event.target.value)}
+                      className={`w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-indigo-500 ${
+                        isDarkMode ? 'border-slate-700 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'
+                      }`}
+                    />
+                    <p className="mt-2 text-xs text-slate-500">
+                      {selectedPicture.created_at ? new Date(selectedPicture.created_at).toLocaleDateString() : 'Uploaded image'}
+                    </p>
+                    <div className="mt-4 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleUpdateStorageItem(selectedPicture.id, selectedPictureTitle)}
+                        className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteStorageItem(selectedPicture.id)}
+                        className="flex-1 rounded-lg border border-rose-500/30 px-3 py-2 text-sm font-semibold text-rose-400 transition hover:bg-rose-500/10"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                      </>
+                    ) : (
+                      <div className={`flex min-h-48 flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center ${
+                        isDarkMode ? 'border-slate-700 bg-slate-950/40 text-slate-400' : 'border-slate-300 bg-slate-50 text-slate-500'
+                      }`}>
+                        <ImageIcon className="mb-3 h-8 w-8 text-indigo-400" aria-hidden="true" />
+                        <p className="text-sm font-medium">Select a picture to edit</p>
+                        <p className="mt-1 text-xs">Choose an image from the gallery below.</p>
+                      </div>
+                    )}
+                  </aside>
+              </div>
 
               <section className={`rounded-2xl border p-6 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85' : 'border-slate-200 bg-white/85'}`}>
-                <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h3 className="text-lg font-bold">Uploaded images</h3>
                     <p className={`mt-1 text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                      These images and their details appear on the public Pictures page.
+                      Select an image to view or edit its details.
                     </p>
                   </div>
-                  <span className="rounded-full bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-400">
-                    Uploaded count: {storageItems.filter(isImageStorageItem).length}
-                  </span>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <label className="relative block sm:w-64">
+                      <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+                      <input
+                        type="search"
+                        value={pictureSearchTerm}
+                        onChange={(event) => setPictureSearchTerm(event.target.value)}
+                        placeholder="Search uploaded images"
+                        aria-label="Search uploaded images"
+                        className={`w-full rounded-lg border py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 ${
+                          isDarkMode ? 'border-slate-700 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
+                        }`}
+                      />
+                    </label>
+                    <span className="whitespace-nowrap rounded-full bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-400">
+                      Uploaded count: {pictureItems.length}
+                    </span>
+                  </div>
                 </div>
 
-                {storageItems.filter(isImageStorageItem).length === 0 ? (
+                {pictureItems.length === 0 ? (
                   <p className={`rounded-xl border border-dashed p-8 text-center text-sm ${isDarkMode ? 'border-slate-800 text-slate-500' : 'border-slate-300 text-slate-500'}`}>
                     No images uploaded yet.
                   </p>
+                ) : filteredPictureItems.length === 0 ? (
+                  <p className={`rounded-xl border border-dashed p-8 text-center text-sm ${isDarkMode ? 'border-slate-800 text-slate-500' : 'border-slate-300 text-slate-500'}`}>
+                    No uploaded images match your search.
+                  </p>
                 ) : (
-                  <div className="space-y-3">
-                    {storageItems.filter(isImageStorageItem).map((item) => (
-                      <article key={item.id} className={`flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center ${isDarkMode ? 'border-slate-800 bg-slate-950/50' : 'border-slate-200 bg-white'}`}>
-                        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-950">
-                          <Image src={item.file_url} alt={item.title} fill unoptimized sizes="64px" className="object-cover" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          {editingStorageItemId === item.id ? (
-                            <input
-                              value={editingStorageTitle}
-                              onChange={(event) => setEditingStorageTitle(event.target.value)}
-                              aria-label={`Edit title for ${item.title}`}
-                              className={`w-full rounded-lg border px-3 py-2 text-sm ${isDarkMode ? 'border-slate-700 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'}`}
-                            />
-                          ) : (
-                            <div>
-                              <h4 className="truncate text-sm font-semibold" title={item.title}>{item.title}</h4>
-                              <p className="mt-1 text-xs text-slate-500">
-                                {item.created_at ? new Date(item.created_at).toLocaleDateString() : 'Uploaded image'}
-                              </p>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                      {filteredPictureItems.map((item) => {
+                        const isSelected = selectedPicture?.id === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedPictureId(item.id);
+                              setSelectedPictureTitle(item.title);
+                              setPictureUploadMessage('');
+                            }}
+                            aria-pressed={isSelected}
+                            aria-label={`Edit picture: ${item.title}`}
+                            className={`group overflow-hidden rounded-xl border text-left transition ${
+                              isSelected
+                                ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+                                : isDarkMode
+                                  ? 'border-slate-800 bg-slate-950/50 hover:border-slate-600'
+                                  : 'border-slate-200 bg-white hover:border-slate-400'
+                            }`}
+                          >
+                            <div className="relative aspect-square bg-slate-950">
+                              <Image
+                                src={item.file_url}
+                                alt={item.title}
+                                fill
+                                unoptimized
+                                sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw"
+                                className="object-cover transition-transform duration-200 group-hover:scale-105"
+                              />
                             </div>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0">
-                            {editingStorageItemId === item.id ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleUpdateStorageItem(item.id)}
-                                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white"
-                                >
-                                  Save
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingStorageItemId(null);
-                                    setEditingStorageTitle('');
-                                  }}
-                                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${isDarkMode ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-700'}`}
-                                >
-                                  Cancel
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingStorageItemId(item.id);
-                                  setEditingStorageTitle(item.title);
-                                }}
-                                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${isDarkMode ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-700'}`}
-                              >
-                                Edit details
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteStorageItem(item.id)}
-                              className="rounded-lg border border-rose-500/30 px-3 py-1.5 text-xs font-semibold text-rose-400"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                      </article>
-                    ))}
+                            <div className="truncate px-3 py-2 text-sm font-medium" title={item.title}>
+                              {item.title}
+                            </div>
+                          </button>
+                        );
+                      })}
                   </div>
                 )}
               </section>
@@ -1433,19 +1533,12 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
 
           {activePage === 'videos' && (
             <div className="space-y-6">
-              {/* Upload Section */}
-              <div className={`rounded-2xl border p-6 backdrop-blur-xl transition-all duration-300 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85 shadow-xl shadow-black/30' : 'border-slate-200/80 bg-white/85 shadow-lg shadow-slate-200/50'}`}>
-                <h3 className="text-base font-bold tracking-tight">Homepage media uploads</h3>
-                <p className={`mt-1 text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Choose whether this upload should appear under Official Videos or Hot Comedies.
-                </p>
-
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(250px,0.8fr)]">
+              <section className={`flex flex-col rounded-2xl border p-6 backdrop-blur-xl transition-all duration-300 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85 shadow-xl shadow-black/30' : 'border-slate-200/80 bg-white/85 shadow-lg shadow-slate-200/50'}`}>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (editingStorageItemId) {
-                      void handleUpdateStorageItem(editingStorageItemId);
-                    } else if (uploadFile) {
+                    if (uploadFile) {
                       const mediaType = isVideoUpload(uploadFile) ? 'video' : 'music';
                       void submitUpload(
                         uploadFile,
@@ -1456,7 +1549,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       );
                     }
                   }}
-                  className="mt-5"
+                  className="mt-5 flex flex-1 flex-col"
                 >
                   <label className="mb-4 block max-w-sm">
                     <span className={`mb-1.5 block text-sm font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
@@ -1508,7 +1601,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                         setUploadFile(droppedFile);
                       }
                     }}
-                    className={`group relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-all duration-300 ${
+                    className={`group relative flex min-h-48 flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-all duration-300 ${
                       isDarkMode
                         ? 'border-slate-700/80 bg-slate-950/40 hover:border-indigo-500 hover:bg-slate-900/60'
                         : 'border-slate-300 bg-slate-50/50 hover:border-indigo-500 hover:bg-indigo-50/30'
@@ -1557,7 +1650,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                   </div>
 
                   {/* Input & Submit Row */}
-                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="mt-auto grid grid-cols-1 gap-3 pt-4 sm:grid-cols-3">
                     <input
                       type="text"
                       placeholder="Enter media title..."
@@ -1569,10 +1662,10 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     />
                     <button
                       type="submit"
-                      disabled={uploading || (!uploadFile && !editingStorageItemId)}
+                      disabled={uploading || !uploadFile}
                       className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all duration-200 hover:bg-indigo-500 hover:shadow-indigo-500/40 active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
                     >
-                      {uploading ? 'Uploading…' : editingStorageItemId ? 'Update Title' : 'Upload media'}
+                      {uploading ? 'Uploading…' : 'Upload media'}
                     </button>
                   </div>
 
@@ -1613,153 +1706,194 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                   )}
                 </form>
 
-                {/* Uploaded Items List */}
-                <div className={`mt-8 rounded-2xl border p-5 ${isDarkMode ? 'border-slate-800/70 bg-slate-950/40' : 'border-slate-200 bg-slate-50/50'}`}>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div>
-                      <h4 className="text-sm font-bold tracking-tight">Homepage media catalog</h4>
-                      <p className={`mt-0.5 text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                        Manage and edit details of uploaded items.
-                      </p>
+              </section>
+
+              <aside className={`flex h-full flex-col rounded-2xl border p-4 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85' : 'border-slate-200 bg-white/85'}`}>
+                <h3 className="mb-3 text-base font-bold">Edit selected media</h3>
+                {selectedVideo ? (
+                  <>
+                    <div className="relative mb-3 aspect-video overflow-hidden rounded-lg bg-slate-950">
+                      {selectedVideoThumbnail ? (
+                        <Image
+                          src={selectedVideoThumbnail}
+                          alt={selectedVideo.title}
+                          fill
+                          unoptimized
+                          sizes="(max-width: 1024px) 100vw, 480px"
+                          className="object-contain"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-indigo-400" aria-hidden="true">
+                          <Video className="h-10 w-10" />
+                        </div>
+                      )}
                     </div>
-                    <span className="rounded-xl bg-indigo-500/10 border border-indigo-500/20 px-3 py-1 text-xs font-bold text-indigo-400 shadow-sm">
+                    <label className={`mb-3 inline-flex w-fit cursor-pointer items-center rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                      isDarkMode ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}>
+                      {changingThumbnailId === selectedVideo.id ? 'Updating thumbnail…' : 'Change thumbnail'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={changingThumbnailId !== null}
+                        onChange={(event) => {
+                          void handleThumbnailChange(selectedVideo, event.target.files?.[0]);
+                          event.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <div className="mb-3 flex flex-wrap gap-2">
+                      <span className="rounded-md border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+                        {selectedVideo.type}
+                      </span>
+                      <span className="rounded-md border border-rose-500/20 bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-400">
+                        {getStorageHomepageCategory(selectedVideo) === 'official-videos' ? 'Official Videos' : 'Hot Comedies'}
+                      </span>
+                    </div>
+                    <label
+                      htmlFor="selected-video-title"
+                      className={`mb-1.5 block text-xs font-semibold uppercase tracking-wide ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}
+                    >
+                      Media title
+                    </label>
+                    <input
+                      id="selected-video-title"
+                      type="text"
+                      value={selectedVideoTitle}
+                      onChange={(event) => setSelectedVideoTitle(event.target.value)}
+                      className={`w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-indigo-500 ${
+                        isDarkMode ? 'border-slate-700 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'
+                      }`}
+                    />
+                    <p className="mt-2 break-all text-xs text-slate-500">{selectedVideo.file_url}</p>
+                    <div className="mt-auto flex gap-2 pt-4">
+                      <button
+                        type="button"
+                        onClick={() => void handleUpdateStorageItem(selectedVideo.id, selectedVideoTitle)}
+                        className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteStorageItem(selectedVideo.id)}
+                        className="flex-1 rounded-lg border border-rose-500/30 px-3 py-2 text-sm font-semibold text-rose-400 transition hover:bg-rose-500/10"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className={`flex min-h-48 flex-1 flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center ${
+                    isDarkMode ? 'border-slate-700 bg-slate-950/40 text-slate-400' : 'border-slate-300 bg-slate-50 text-slate-500'
+                  }`}>
+                    <Video className="mb-3 h-8 w-8 text-indigo-400" aria-hidden="true" />
+                    <p className="text-sm font-medium">Select media to edit</p>
+                    <p className="mt-1 text-xs">Choose an item from the catalog below.</p>
+                  </div>
+                )}
+              </aside>
+              </div>
+
+              <section className={`rounded-2xl border p-6 ${isDarkMode ? 'border-slate-800/80 bg-slate-900/85' : 'border-slate-200 bg-white/85'}`}>
+                <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h4 className="text-lg font-bold tracking-tight">Homepage media catalog</h4>
+                    <p className={`mt-1 text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Select a video or audio item to view or edit its details.
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <label className="relative block sm:w-64">
+                      <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+                      <input
+                        type="search"
+                        value={videoSearchTerm}
+                        onChange={(event) => setVideoSearchTerm(event.target.value)}
+                        placeholder="Search media"
+                        aria-label="Search homepage media"
+                        className={`w-full rounded-lg border py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 ${
+                          isDarkMode ? 'border-slate-700 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
+                        }`}
+                      />
+                    </label>
+                    <span className="whitespace-nowrap rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-3 py-1.5 text-xs font-bold text-indigo-400">
                       {videoLibraryItems.length} items
                     </span>
                   </div>
+                </div>
 
-                  <div className="space-y-3">
-                    {videoLibraryItems.length === 0 ? (
-                      <div className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${
-                        isDarkMode ? 'border-slate-800 text-slate-500 bg-slate-900/20' : 'border-slate-300 text-slate-500 bg-white/50'
-                      }`}>
-                        No homepage media uploaded yet. Upload your first file above.
-                      </div>
-                    ) : videoLibraryItems.map((item) => {
+                {videoLibraryItems.length === 0 ? (
+                  <div className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${
+                    isDarkMode ? 'border-slate-800 text-slate-500 bg-slate-900/20' : 'border-slate-300 text-slate-500 bg-white/50'
+                  }`}>
+                    No homepage media uploaded yet. Upload your first file above.
+                  </div>
+                ) : filteredVideoItems.length === 0 ? (
+                  <div className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${
+                    isDarkMode ? 'border-slate-800 text-slate-500 bg-slate-900/20' : 'border-slate-300 text-slate-500 bg-white/50'
+                  }`}>
+                    No homepage media matches your search.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                    {filteredVideoItems.map((item) => {
                       const thumbnailUrl = getStorageThumbnailUrl(item.file_url, item.thumbnail_url);
+                      const isSelected = selectedVideo?.id === item.id;
 
                       return (
-                        <div
+                        <button
                           key={item.id}
-                          className={`group flex items-center justify-between gap-4 rounded-xl border p-3.5 transition-all duration-200 ${
-                            isDarkMode
-                              ? 'border-slate-800/80 bg-slate-900/50 hover:border-slate-700 hover:bg-slate-900/80 shadow-sm'
-                              : 'border-slate-200/80 bg-white hover:border-slate-300 hover:shadow-md'
+                          type="button"
+                          onClick={() => {
+                            setSelectedVideoId(item.id);
+                            setSelectedVideoTitle(item.title);
+                            setVideoUploadMessage('');
+                          }}
+                          aria-pressed={isSelected}
+                          aria-label={`Edit media: ${item.title}`}
+                          className={`group overflow-hidden rounded-xl border text-left transition ${
+                            isSelected
+                              ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+                              : isDarkMode
+                                ? 'border-slate-800 bg-slate-950/50 hover:border-slate-600'
+                                : 'border-slate-200 bg-white hover:border-slate-400'
                           }`}
                         >
-                        <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg border border-slate-700/40 bg-slate-950 shadow-inner">
-                          {thumbnailUrl ? (
-                            <Image
-                              src={thumbnailUrl}
-                              alt=""
-                              fill
-                              unoptimized
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                            />
-                          ) : (
-                            <div className="flex h-full items-center justify-center text-indigo-400" aria-hidden="true">
-                              <Video className="h-5 w-5" />
-                            </div>
-                          )}
-                          <label className="absolute inset-x-0 bottom-0 cursor-pointer bg-slate-950/85 px-1 py-1 text-center text-[10px] font-semibold text-white opacity-0 backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100">
-                            {changingThumbnailId === item.id ? 'Updating...' : 'Change thumb'}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              disabled={changingThumbnailId !== null}
-                              onChange={(event) => {
-                                void handleThumbnailChange(item, event.target.files?.[0]);
-                                event.target.value = '';
-                              }}
-                            />
-                          </label>
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="shrink-0 rounded-md bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-400">
-                              {item.type}
-                            </span>
-                            <span className="shrink-0 rounded-md bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-400">
-                              {getStorageHomepageCategory(item) === 'official-videos' ? 'Official Videos' : 'Hot Comedies'}
-                            </span>
-                            {editingStorageItemId === item.id ? (
-                              <input
-                                type="text"
-                                value={editingStorageTitle}
-                                onChange={(e) => setEditingStorageTitle(e.target.value)}
-                                className={`w-full rounded-lg border px-3 py-1 text-sm outline-none transition-all focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 ${
-                                  isDarkMode ? 'border-slate-700 bg-slate-950 text-white' : 'border-slate-300 bg-white text-slate-900'
-                                }`}
-                                autoFocus
+                          <div className="relative aspect-video bg-slate-950">
+                            {thumbnailUrl ? (
+                              <Image
+                                src={thumbnailUrl}
+                                alt=""
+                                fill
+                                unoptimized
+                                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                                className="object-cover transition-transform duration-200 group-hover:scale-105"
                               />
                             ) : (
-                              <span className={`truncate text-sm font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
-                                {item.title}
-                              </span>
+                              <div className="flex h-full items-center justify-center text-indigo-400" aria-hidden="true">
+                                <Video className="h-8 w-8" />
+                              </div>
                             )}
                           </div>
-                          <p className="mt-1 truncate text-xs text-slate-500 font-mono">
-                            {item.file_url}
-                          </p>
-                        </div>
-
-                        {/* Action Buttons */}
-                        <div className="ml-2 flex shrink-0 items-center gap-2">
-                          {editingStorageItemId === item.id ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => void handleUpdateStorageItem(item.id)}
-                                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 active:scale-95"
-                              >
-                                Save
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingStorageItemId(null);
-                                  setEditingStorageTitle('');
-                                }}
-                                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
-                                  isDarkMode ? 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700' : 'border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200'
-                                }`}
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingStorageItemId(item.id);
-                                  setEditingStorageTitle(item.title);
-                                }}
-                                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
-                                  isDarkMode
-                                    ? 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700 hover:bg-slate-800 hover:text-white'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                                }`}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteStorageItem(item.id)}
-                                className="rounded-lg border border-rose-500/20 bg-rose-500/5 px-3 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/15 hover:border-rose-500/30 active:scale-95"
-                              >
-                                Delete
-                              </button>
-                            </>
-                          )}
-                        </div>
-                        </div>
+                          <div className="p-3">
+                            <p className="truncate text-sm font-semibold" title={item.title}>{item.title}</p>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              <span className="rounded-md bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+                                {item.type}
+                              </span>
+                              <span className="rounded-md bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-400">
+                                {getStorageHomepageCategory(item) === 'official-videos' ? 'Official Videos' : 'Hot Comedies'}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
                       );
                     })}
                   </div>
-                </div>
-              </div>
+                )}
+              </section>
             </div>
           )}
 

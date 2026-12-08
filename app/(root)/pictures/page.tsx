@@ -366,7 +366,7 @@ function ImageGalleryGrid() {
   }
 
   return (
-    <main className="min-h-screen pb-28 pt-0 text-primary sm:pt-5">
+    <main className="min-h-screen pb-28 pt-4 text-primary sm:pt-5">
       <DockBar />
 
       <div className="mx-auto mb-3 flex max-w-5xl flex-col gap-3 px-4 sm:flex-row sm:items-center sm:px-6">

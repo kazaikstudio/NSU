@@ -1055,6 +1055,14 @@
       "entity_id": "media-1796123962788-uvdl7j",
       "description": "Updated media media-1796123962788-uvdl7j for artist artist-row-1796123797089-0zeafo",
       "created_at": "2026-12-07T20:56:33.966Z"
+    },
+    {
+      "id": 133,
+      "action": "updated",
+      "entity_type": "member",
+      "entity_id": "1",
+      "description": "Updated member KIIZIRE SHARIF KAZAIK",
+      "created_at": "2026-12-08T09:04:04.378Z"
     }
   ]
 }
