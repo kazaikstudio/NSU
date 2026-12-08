@@ -20,6 +20,7 @@ async function ensureStorageTable() {
         thumbnail_url TEXT,
         thumbnail_drive_file_id TEXT,
         homepage_category TEXT,
+        picture_category TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
@@ -28,6 +29,7 @@ async function ensureStorageTable() {
     await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS drive_file_id TEXT`);
     await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS thumbnail_drive_file_id TEXT`);
     await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS homepage_category TEXT`);
+    await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS picture_category TEXT`);
   } finally {
     client.release();
   }

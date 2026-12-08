@@ -1,4 +1,5 @@
 export type HomepageMediaCategory = 'official-videos' | 'hot-comedies';
+export type PictureCategory = 'pictures' | 'artwork';
 
 export interface StorageItemLike {
   id: string;
@@ -8,6 +9,7 @@ export interface StorageItemLike {
   fileUrl?: string;
   thumbnail_url?: string;
   homepage_category?: HomepageMediaCategory | null;
+  picture_category?: PictureCategory | null;
   source?: string;
   created_at?: string;
   createdAt?: string;
@@ -18,6 +20,7 @@ type StorageItemClassification = {
   file_url?: string;
   fileUrl?: string;
   homepage_category?: HomepageMediaCategory | null;
+  picture_category?: PictureCategory | null;
 };
 
 function getStorageItemUrl(item: StorageItemClassification) {
@@ -36,6 +39,11 @@ function getStorageItemMediaType(item: StorageItemClassification) {
 export function isImageStorageItem(item: StorageItemClassification) {
   const mediaType = getStorageItemMediaType(item);
   return mediaType === 'image' || (mediaType === null && item.type?.toLowerCase() === 'image');
+}
+
+export function getStoragePictureCategory(item: StorageItemClassification): PictureCategory | null {
+  if (!isImageStorageItem(item)) return null;
+  return item.picture_category === 'artwork' ? 'artwork' : 'pictures';
 }
 
 export function isVideoStorageItem(item: StorageItemClassification) {

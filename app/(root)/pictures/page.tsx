@@ -7,9 +7,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Grid2X2,
   Heart,
   Image as ImageIcon,
   MoreHorizontal,
+  Palette,
   Search,
   Share2,
 } from 'lucide-react'
@@ -25,6 +27,7 @@ type GalleryImage = {
   id: string
   url: string
   title: string
+  category: 'pictures' | 'artwork'
   createdAt?: string
 }
 
@@ -33,8 +36,11 @@ type StorageItem = {
   title: string
   type: string
   file_url: string
+  picture_category?: 'pictures' | 'artwork' | null
   created_at?: string
 }
+
+type GalleryFilter = 'all' | 'pictures' | 'artwork' | 'favorites'
 
 const galleryStoreListeners = new Set<() => void>()
 let cachedLikesRaw: string | null = null
@@ -105,7 +111,7 @@ function ImageGalleryGrid() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [downloadingIds, setDownloadingIds] = useState<Set<string>>(new Set())
-  const [filterLikedOnly, setFilterLikedOnly] = useState(false)
+  const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all')
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null)
   const imageTouchStart = useRef<{ x: number; y: number } | null>(null)
@@ -169,6 +175,7 @@ function ImageGalleryGrid() {
             id: String(item.id),
             url: item.file_url,
             title: item.title,
+            category: item.picture_category === 'artwork' ? 'artwork' as const : 'pictures' as const,
             createdAt: item.created_at,
           }))
           setImages(loadedImages)
@@ -287,7 +294,10 @@ function ImageGalleryGrid() {
 
   const normalizedSearch = searchTerm.trim().toLowerCase()
   const searchedImages = images.filter((image) => image.title.toLowerCase().includes(normalizedSearch))
-  const visibleImages = filterLikedOnly ? searchedImages.filter((image) => likedIds.has(image.id)) : searchedImages
+  const visibleImages = searchedImages.filter((image) => {
+    if (galleryFilter === 'favorites') return likedIds.has(image.id)
+    return galleryFilter === 'all' || image.category === galleryFilter
+  })
   const selectedImageIndex = selectedImage
     ? visibleImages.findIndex((image) => image.id === selectedImage.id)
     : -1
@@ -369,7 +379,7 @@ function ImageGalleryGrid() {
     <main className="min-h-screen pb-28 pt-4 text-primary sm:pt-5">
       <DockBar />
 
-      <div className="mx-auto mb-3 flex max-w-5xl flex-col gap-3 px-4 sm:flex-row sm:items-center sm:px-6">
+      <div className="mx-auto mb-3 flex max-w-5xl flex-col gap-3 px-4 md:flex-row md:items-center md:px-6">
         <label className="relative block flex-1">
           <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-secondry" aria-hidden="true" />
           <input
@@ -381,18 +391,40 @@ function ImageGalleryGrid() {
             className="w-full rounded-2xl border border-card1/15 bg-cardcl/80 py-3 pl-11 pr-4 text-sm text-primary shadow-lg shadow-black/10 outline-none transition placeholder:text-secondry focus:border-rose-500/50"
           />
         </label>
-        <button
-          type="button"
-          onClick={() => setFilterLikedOnly((previous) => !previous)}
-          className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xs font-semibold backdrop-blur-md transition sm:text-sm ${
-            filterLikedOnly
-              ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/20'
-              : 'bg-cardcl/80 text-secondry shadow-lg shadow-black/10 hover:text-primary'
-          }`}
-        >
-          <Heart size={15} className={filterLikedOnly ? 'fill-white text-white' : 'text-rose-400'} aria-hidden="true" />
-          Favorites ({likedIds.size})
-        </button>
+        <div className="flex w-full flex-nowrap gap-1 md:w-auto md:gap-2">
+          {([
+            { id: 'all', label: 'All', Icon: Grid2X2 },
+            { id: 'pictures', label: 'Picture', Icon: ImageIcon },
+            { id: 'artwork', label: 'Artwork', Icon: Palette },
+            { id: 'favorites', label: 'Favorites', Icon: Heart },
+          ] as const).map(({ id, label, Icon }) => {
+            const isSelected = galleryFilter === id
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setGalleryFilter(id)}
+                aria-pressed={isSelected}
+                aria-label={id === 'favorites' ? `Favorites (${likedIds.size})` : label}
+                className={`inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-2xl px-1 py-2.5 text-[10px] font-semibold backdrop-blur-md transition sm:gap-2 sm:px-3 sm:py-3 sm:text-sm md:flex-none ${
+                  isSelected
+                    ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/20'
+                    : 'bg-cardcl/80 text-secondry shadow-lg shadow-black/10 hover:text-primary'
+                }`}
+              >
+                <Icon
+                  size={14}
+                  className={isSelected ? 'text-white' : id === 'favorites' ? 'text-rose-400' : 'text-secondry'}
+                  aria-hidden="true"
+                />
+                <span className="whitespace-nowrap">
+                  {label}
+                  {id === 'favorites' && <span className="hidden sm:inline"> ({likedIds.size})</span>}
+                </span>
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       {error && <p className="mx-auto mb-4 max-w-5xl px-4 text-sm text-red-400" role="alert">{error}</p>}
@@ -404,9 +436,11 @@ function ImageGalleryGrid() {
           <div className="rounded-2xl border border-card1/15 bg-cardcl/50 py-16 text-center">
             <ImageIcon className="mx-auto mb-2 h-8 w-8 text-secondry/40" aria-hidden="true" />
             <p className="text-sm font-medium text-secondry">
-              {filterLikedOnly
+              {galleryFilter === 'favorites'
                 ? normalizedSearch ? 'No favorite pictures match your search.' : 'No favorite images yet.'
-                : normalizedSearch ? 'No pictures match your search.' : 'No pictures have been uploaded yet.'}
+                : galleryFilter === 'artwork'
+                  ? normalizedSearch ? 'No artwork matches your search.' : 'No artwork has been uploaded yet.'
+                  : normalizedSearch ? 'No pictures match your search.' : 'No pictures have been uploaded yet.'}
             </p>
           </div>
         ) : (

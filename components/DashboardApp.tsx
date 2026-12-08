@@ -3,14 +3,16 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { LayoutDashboard, Users, HardDrive, LogOut, Video, Image as ImageIcon, Search } from 'lucide-react';
+import { LayoutDashboard, Users, HardDrive, LogOut, Video, Image as ImageIcon, Search, ChevronDown } from 'lucide-react';
 import { clampUploadProgress, formatUploadStatusMessage } from '@/lib/talk-show-upload';
 import { getStoredThumbnailUrl } from '@/lib/media-url';
 import {
   getStorageHomepageCategory,
+  getStoragePictureCategory,
   isImageStorageItem,
   isVideoStorageItem,
   type HomepageMediaCategory,
+  type PictureCategory,
 } from '@/lib/storage-items';
 import { invalidateClientCachedData } from '@/lib/client-cache';
 import { extractAudioCoverArt } from '@/lib/audio-cover';
@@ -50,6 +52,7 @@ interface StorageItem {
   created_at: string;
   thumbnail_url?: string | null;
   homepage_category?: HomepageMediaCategory | null;
+  picture_category?: PictureCategory | null;
 }
 
 function isVideoUpload(file: File) {
@@ -85,6 +88,37 @@ interface MediaStorageUsage {
 interface DownloadRegion {
   name: string;
   downloads: number;
+}
+
+type DashboardSelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'className'> & {
+  isDarkMode: boolean;
+  wrapperClassName?: string;
+};
+
+function DashboardSelect({
+  isDarkMode,
+  wrapperClassName = '',
+  children,
+  ...selectProps
+}: DashboardSelectProps) {
+  return (
+    <div className={`relative ${wrapperClassName}`}>
+      <select
+        {...selectProps}
+        className={`w-full appearance-none rounded-xl border px-3 py-2.5 pr-10 text-sm font-medium outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 ${
+          isDarkMode
+            ? 'border-slate-700 bg-slate-950/80 text-slate-100 hover:border-slate-500'
+            : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300'
+        }`}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+        aria-hidden="true"
+      />
+    </div>
+  );
 }
 
 function formatBytes(bytes: number) {
@@ -158,11 +192,21 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   const [artistCreateProgress, setArtistCreateProgress] = useState(0);
 
   const [storageItems, setStorageItems] = useState<StorageItem[]>(() => dashboardDataCache?.storageItems ?? []);
+  const [storageItemsLoading, setStorageItemsLoading] = useState(() => !dashboardDataCache);
+  const [storageItemsError, setStorageItemsError] = useState('');
   const videoLibraryItems = storageItems.filter((item) => !isImageStorageItem(item));
   const pictureItems = storageItems.filter(isImageStorageItem);
   const [videoSearchTerm, setVideoSearchTerm] = useState('');
+  const [videoLibraryCategory, setVideoLibraryCategory] = useState<HomepageMediaCategory | 'all'>('all');
+  const homepageMediaCategoryItems = videoLibraryCategory === 'all'
+    ? videoLibraryItems
+    : videoLibraryItems.filter((item) => getStorageHomepageCategory(item) === videoLibraryCategory);
   const [pictureSearchTerm, setPictureSearchTerm] = useState('');
-  const filteredPictureItems = pictureItems.filter((item) =>
+  const [pictureLibraryCategory, setPictureLibraryCategory] = useState<PictureCategory | 'all'>('pictures');
+  const pictureCategoryItems = pictureLibraryCategory === 'all'
+    ? pictureItems
+    : pictureItems.filter((item) => getStoragePictureCategory(item) === pictureLibraryCategory);
+  const filteredPictureItems = pictureCategoryItems.filter((item) =>
     item.title.toLowerCase().includes(pictureSearchTerm.trim().toLowerCase())
   );
   const [totalUploads, setTotalUploads] = useState(() => dashboardDataCache?.totalUploads ?? 0);
@@ -172,9 +216,12 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   const [mediaStorageUsage, setMediaStorageUsage] = useState<MediaStorageUsage | null>(() => dashboardDataCache?.mediaStorageUsage ?? null);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadType, setUploadType] = useState('music');
+  const [pictureCategory, setPictureCategory] = useState<PictureCategory>('pictures');
   const [selectedVideoCategory, setSelectedVideoCategory] = useState<HomepageMediaCategory>('official-videos');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [pictureUploading, setPictureUploading] = useState(false);
+  const [videoUploading, setVideoUploading] = useState(false);
   const [isPictureDragOver, setIsPictureDragOver] = useState(false);
   const [selectedPictureId, setSelectedPictureId] = useState<string | null>(null);
   const [selectedPictureTitle, setSelectedPictureTitle] = useState('');
@@ -185,14 +232,16 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
   const selectedVideoThumbnail = selectedVideo
     ? getStorageThumbnailUrl(selectedVideo.file_url, selectedVideo.thumbnail_url)
     : null;
-  const filteredVideoItems = videoLibraryItems.filter((item) =>
+  const filteredVideoItems = homepageMediaCategoryItems.filter((item) =>
     `${item.title} ${item.type} ${getStorageHomepageCategory(item) === 'official-videos' ? 'Official Videos' : 'Hot Comedies'}`
       .toLowerCase()
       .includes(videoSearchTerm.trim().toLowerCase())
   );
   const [editingStorageItemId, setEditingStorageItemId] = useState<string | null>(null);
   const [editingStorageTitle, setEditingStorageTitle] = useState('');
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [, setUploadProgress] = useState(0);
+  const [pictureUploadProgress, setPictureUploadProgress] = useState(0);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
   const [uploadMessage, setUploadMessage] = useState('');
   const [pictureUploadMessage, setPictureUploadMessage] = useState('');
   const [videoUploadMessage, setVideoUploadMessage] = useState('');
@@ -227,6 +276,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
           setMembers((data.members || []) as unknown as Member[]);
           setTotalUploads(Number(data.totalUploads || 0));
           setStorageItems((data.storageItems || []) as unknown as StorageItem[]);
+          setStorageItemsLoading(false);
+          setStorageItemsError('');
           setDriveStorage((data.driveStorage || null) as unknown as DriveStorage | null);
           setDriveStorageError(data.driveStorageError || '');
           setDriveStorageEntries((data.driveStorageEntries || []) as unknown as Array<{ label: string; used: number; limit: number | null; usedInDrive: number; usedInTrash: number; error?: string }>);
@@ -245,6 +296,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
           };
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Unable to load dashboard data';
+          setStorageItemsLoading(false);
+          setStorageItemsError(message);
           setArtistMessage(message);
           setMemberMessage(message);
         }
@@ -284,6 +337,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         setMembers(membersData.members || []);
         setTotalUploads(Number(mediaData.totalUploads || 0));
         setStorageItems(storageData.items || []);
+        setStorageItemsLoading(false);
+        setStorageItemsError('');
         setDriveStorage(storageData.driveStorage || null);
         setDriveStorageError(storageData.driveStorageError || '');
         setDriveStorageEntries(storageData.driveStorageEntries || []);
@@ -303,6 +358,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unable to load dashboard data';
+        setStorageItemsLoading(false);
+        setStorageItemsError(message);
         setArtistMessage(message);
         setMemberMessage(message);
       }
@@ -310,6 +367,44 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
 
     void loadDashboardData();
   }, []);
+
+  useEffect(() => {
+    if ((activePage !== 'pictures' && activePage !== 'videos') || process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
+
+    let cancelled = false;
+
+    const refreshStorageItems = async () => {
+      try {
+        const response = await fetch('/api/dashboard/storage', { cache: 'no-store' });
+        const data = await readDashboardJson(response);
+        if (!response.ok) {
+          throw new Error(data.error || 'Unable to refresh uploaded media');
+        }
+        if (!Array.isArray(data.items)) {
+          throw new Error('Invalid storage response');
+        }
+        if (cancelled) return;
+
+        setStorageItems(data.items);
+        setStorageItemsLoading(false);
+        setStorageItemsError('');
+        if (dashboardDataCache) {
+          dashboardDataCache = { ...dashboardDataCache, storageItems: data.items };
+        }
+      } catch (error) {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : 'Unable to refresh uploaded media';
+        setStorageItemsLoading(false);
+        setStorageItemsError(message);
+        console.warn('Unable to refresh dashboard storage items', error);
+      }
+    };
+
+    void refreshStorageItems();
+    return () => {
+      cancelled = true;
+    };
+  }, [activePage]);
 
   // Revalidate the artists list against the database whenever the dashboard
   // mounts while a session cache already exists (e.g. returning from an artist
@@ -654,6 +749,11 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     typeToUse = uploadType,
     homepageCategory?: HomepageMediaCategory,
     setStatusMessage: (message: string) => void = setUploadMessage,
+    pictureCategoryToUse?: PictureCategory,
+    progressHandlers?: {
+      setUploading: (uploading: boolean) => void;
+      setProgress: (progress: number) => void;
+    },
   ) => {
     if (!titleToUse.trim() || !fileToUpload) {
       setStatusMessage('Please provide a title and select a file.');
@@ -665,9 +765,12 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       return;
     }
 
+    const isVideoFileToUpload = isVideoUpload(fileToUpload);
     setUploading(true);
-    setUploadProgress(0);
-    setStatusMessage(isVideoUpload(fileToUpload) ? 'Generating video thumbnail…' : 'Uploading file…');
+    progressHandlers?.setUploading(true);
+    const setProgress = progressHandlers?.setProgress ?? setUploadProgress;
+    setProgress(0);
+    setStatusMessage(isVideoFileToUpload ? 'Generating video thumbnail…' : typeToUse === 'image' ? 'Uploading picture…' : 'Preparing audio…');
 
     try {
       const formData = new FormData();
@@ -676,7 +779,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       formData.append('file', fileToUpload as File);
       formData.append('source', 'talk-show');
       if (homepageCategory) formData.append('homepageCategory', homepageCategory);
-      const generatedThumbnail = isVideoUpload(fileToUpload)
+      if (pictureCategoryToUse) formData.append('pictureCategory', pictureCategoryToUse);
+      const generatedThumbnail = isVideoFileToUpload
         ? await generateVideoThumbnail(fileToUpload)
         : fileToUpload.type.startsWith('audio/')
           ? await extractAudioCoverArt(fileToUpload).then((cover) => cover ? new File([cover.blob], cover.name, { type: cover.blob.type }) : null)
@@ -684,6 +788,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       if (generatedThumbnail) {
         formData.append('thumbnail', generatedThumbnail);
       }
+      setStatusMessage(isVideoFileToUpload ? 'Uploading video…' : typeToUse === 'image' ? 'Uploading picture…' : 'Uploading audio…');
 
       const uploadUrl = typeof window !== 'undefined' ? `${window.location.origin}/api/dashboard/storage` : '/api/dashboard/storage';
 
@@ -692,7 +797,11 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
         request.open('POST', uploadUrl);
         request.upload.onprogress = (event) => {
           if (event.lengthComputable) {
-            setUploadProgress(clampUploadProgress((event.loaded / event.total) * 100));
+            const progress = clampUploadProgress((event.loaded / event.total) * 100);
+            setProgress(progress);
+            if (progress === 100) {
+              setStatusMessage(isVideoFileToUpload ? 'Processing video…' : typeToUse === 'image' ? 'Saving picture…' : 'Saving audio…');
+            }
           }
         };
         request.onload = () => {
@@ -720,13 +829,14 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
       invalidateClientCachedData('home:uploads');
       setUploadTitle('');
       setUploadFile(null);
-      setUploadProgress(100);
+      setProgress(100);
       setStatusMessage(formatUploadStatusMessage(response.data.uploadError || null));
     } catch (error) {
-      setUploadProgress(0);
+      setProgress(0);
       setStatusMessage(error instanceof Error ? error.message : 'Unable to save upload.');
     } finally {
       setUploading(false);
+      progressHandlers?.setUploading(false);
     }
   }, [generateVideoThumbnail, setUploadFile, setUploadTitle, uploadTitle, uploadType]);
 
@@ -938,7 +1048,15 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
               return (
                 <button
                   key={item.id}
-                  onClick={() => setActivePage(item.id)}
+                  onClick={() => {
+                    if (item.id !== activePage && (item.id === 'pictures' || item.id === 'videos')) {
+                      setStorageItemsError('');
+                      if (!dashboardDataCache?.storageItems.length) {
+                        setStorageItemsLoading(true);
+                      }
+                    }
+                    setActivePage(item.id);
+                  }}
                   className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition-all ${
                     isActive
                       ? 'bg-linear-to-r from-indigo-600 to-indigo-700 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-indigo-400/30'
@@ -1302,6 +1420,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       'image',
                       undefined,
                       setPictureUploadMessage,
+                      pictureCategory,
+                      { setUploading: setPictureUploading, setProgress: setPictureUploadProgress },
                     );
                   }}
                 >
@@ -1350,7 +1470,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     )}
                   </label>
 
-                  <div className="mt-auto grid gap-3 pt-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <div className="mt-auto grid gap-3 pt-3 sm:grid-cols-[minmax(0,1fr)_minmax(130px,auto)_auto]">
                     <input
                       type="text"
                       value={uploadTitle}
@@ -1361,19 +1481,53 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                         isDarkMode ? 'border-slate-800 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
                       }`}
                     />
+                    <DashboardSelect
+                      isDarkMode={isDarkMode}
+                      wrapperClassName="w-full"
+                      value={pictureCategory}
+                      onChange={(event) => setPictureCategory(event.target.value === 'artwork' ? 'artwork' : 'pictures')}
+                      aria-label="Image category"
+                    >
+                      <option value="pictures">Pictures</option>
+                      <option value="artwork">Artwork</option>
+                    </DashboardSelect>
                     <button
                       type="submit"
                       disabled={uploading || !uploadFile}
                       className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {uploading ? 'Uploading…' : 'Upload image'}
+                      {pictureUploading ? 'Uploading…' : 'Upload image'}
                     </button>
                   </div>
                 </form>
 
-                {(uploading || uploadProgress > 0) && (
-                  <div className={`mt-4 h-2 overflow-hidden rounded-full ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                    <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${uploadProgress}%` }} />
+                {(pictureUploading || pictureUploadProgress > 0) && (
+                  <div className={`mt-4 rounded-xl border p-3 ${
+                    isDarkMode ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-emerald-200 bg-emerald-50/70'
+                  }`}>
+                    <div className="mb-2 flex items-center justify-between text-xs font-medium">
+                      <span className={isDarkMode ? 'text-emerald-200' : 'text-emerald-800'}>
+                        {pictureUploading
+                          ? pictureUploadProgress >= 100 ? 'Saving picture…' : 'Uploading picture…'
+                          : 'Picture upload complete'}
+                      </span>
+                      <span className={`font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                        {pictureUploadProgress}%
+                      </span>
+                    </div>
+                    <div
+                      className={`h-2 overflow-hidden rounded-full ${isDarkMode ? 'bg-slate-800' : 'bg-emerald-100'}`}
+                      role="progressbar"
+                      aria-label="Picture upload progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={pictureUploadProgress}
+                    >
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all duration-200"
+                        style={{ width: `${pictureUploadProgress}%` }}
+                      />
+                    </div>
                   </div>
                 )}
                 {pictureUploadMessage && (
@@ -1459,6 +1613,23 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     </p>
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <label className="sr-only" htmlFor="picture-library-category">Filter images by category</label>
+                    <DashboardSelect
+                      isDarkMode={isDarkMode}
+                      wrapperClassName="sm:w-40"
+                      id="picture-library-category"
+                      value={pictureLibraryCategory}
+                      onChange={(event) => {
+                        const category = event.target.value;
+                        setPictureLibraryCategory(category === 'all' || category === 'artwork' ? category : 'pictures');
+                        setSelectedPictureId(null);
+                        setSelectedPictureTitle('');
+                      }}
+                    >
+                      <option value="all">All</option>
+                      <option value="pictures">Pictures</option>
+                      <option value="artwork">Artwork</option>
+                    </DashboardSelect>
                     <label className="relative block sm:w-64">
                       <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
                       <input
@@ -1473,14 +1644,26 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       />
                     </label>
                     <span className="whitespace-nowrap rounded-full bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-400">
-                      Uploaded count: {pictureItems.length}
+                      Uploaded count: {pictureCategoryItems.length}
                     </span>
                   </div>
                 </div>
 
-                {pictureItems.length === 0 ? (
+                {storageItemsLoading ? (
+                  <p className={`rounded-xl border border-dashed p-8 text-center text-sm ${isDarkMode ? 'border-slate-800 text-slate-500' : 'border-slate-300 text-slate-500'}`}>
+                    Loading images…
+                  </p>
+                ) : storageItemsError && storageItems.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-rose-500/30 p-8 text-center text-sm text-rose-400">
+                    Unable to load images: {storageItemsError}
+                  </p>
+                ) : pictureItems.length === 0 ? (
                   <p className={`rounded-xl border border-dashed p-8 text-center text-sm ${isDarkMode ? 'border-slate-800 text-slate-500' : 'border-slate-300 text-slate-500'}`}>
                     No images uploaded yet.
+                  </p>
+                ) : pictureCategoryItems.length === 0 ? (
+                  <p className={`rounded-xl border border-dashed p-8 text-center text-sm ${isDarkMode ? 'border-slate-800 text-slate-500' : 'border-slate-300 text-slate-500'}`}>
+                    No {pictureLibraryCategory === 'pictures' ? 'pictures' : 'artwork'} uploaded yet.
                   </p>
                 ) : filteredPictureItems.length === 0 ? (
                   <p className={`rounded-xl border border-dashed p-8 text-center text-sm ${isDarkMode ? 'border-slate-800 text-slate-500' : 'border-slate-300 text-slate-500'}`}>
@@ -1546,6 +1729,8 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                         mediaType,
                         selectedVideoCategory,
                         setVideoUploadMessage,
+                        undefined,
+                        { setUploading: setVideoUploading, setProgress: setVideoUploadProgress },
                       );
                     }
                   }}
@@ -1555,7 +1740,9 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     <span className={`mb-1.5 block text-sm font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                       Homepage tab
                     </span>
-                    <select
+                    <DashboardSelect
+                      isDarkMode={isDarkMode}
+                      wrapperClassName="w-full"
                       value={selectedVideoCategory}
                       onChange={(event) => {
                         const category = event.currentTarget.value;
@@ -1563,13 +1750,10 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                           setSelectedVideoCategory(category);
                         }
                       }}
-                      className={`w-full rounded-xl border px-4 py-2.5 text-sm outline-none focus:border-indigo-500 ${
-                        isDarkMode ? 'border-slate-800 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900'
-                      }`}
                     >
                       <option value="official-videos">Official Videos</option>
                       <option value="hot-comedies">Hot Comedies</option>
-                    </select>
+                    </DashboardSelect>
                   </label>
 
                   {/* Drag and Drop Area */}
@@ -1665,28 +1849,33 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       disabled={uploading || !uploadFile}
                       className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all duration-200 hover:bg-indigo-500 hover:shadow-indigo-500/40 active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
                     >
-                      {uploading ? 'Uploading…' : 'Upload media'}
+                      {videoUploading ? 'Uploading…' : 'Upload media'}
                     </button>
                   </div>
 
                   {/* Progress Bar */}
-                  {(uploading || uploadProgress > 0) && (
+                  {(videoUploading || videoUploadProgress > 0) && (
                     <div className="mt-4 rounded-xl border p-4 bg-slate-950/20 border-slate-800/50">
                       <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-400">
                         <span className="flex items-center gap-2">
                           <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-pulse" />
-                          {uploading
-                            ? uploadProgress >= 100
-                              ? 'Optimizing video for fast playback…'
-                              : 'Uploading media file...'
+                          {videoUploading
+                            ? videoUploadMessage || 'Preparing media…'
                             : 'Upload complete'}
                         </span>
-                        <span className="font-bold text-indigo-400">{uploadProgress}%</span>
+                        <span className="font-bold text-indigo-400">{videoUploadProgress}%</span>
                       </div>
-                      <div className={`h-2.5 overflow-hidden rounded-full p-0.5 ${isDarkMode ? 'bg-slate-900 border border-slate-800' : 'bg-slate-200'}`}>
+                      <div
+                        className={`h-2.5 overflow-hidden rounded-full p-0.5 ${isDarkMode ? 'bg-slate-900 border border-slate-800' : 'bg-slate-200'}`}
+                        role="progressbar"
+                        aria-label="Video upload progress"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={videoUploadProgress}
+                      >
                         <div
                           className="h-full rounded-full bg-linear-to-r from-indigo-600 to-indigo-400 transition-all duration-300 shadow-sm shadow-indigo-500/50"
-                          style={{ width: `${uploadProgress}%` }}
+                          style={{ width: `${videoUploadProgress}%` }}
                         />
                       </div>
                     </div>
@@ -1805,6 +1994,25 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     </p>
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <label className="sr-only" htmlFor="homepage-media-category">Filter homepage media by category</label>
+                    <DashboardSelect
+                      isDarkMode={isDarkMode}
+                      wrapperClassName="sm:w-48"
+                      id="homepage-media-category"
+                      value={videoLibraryCategory}
+                      onChange={(event) => {
+                        const category = event.target.value;
+                        setVideoLibraryCategory(
+                          category === 'official-videos' || category === 'hot-comedies' ? category : 'all'
+                        );
+                        setSelectedVideoId(null);
+                        setSelectedVideoTitle('');
+                      }}
+                    >
+                      <option value="all">All</option>
+                      <option value="official-videos">Official Videos</option>
+                      <option value="hot-comedies">Hot Comedies</option>
+                    </DashboardSelect>
                     <label className="relative block sm:w-64">
                       <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
                       <input
@@ -1819,16 +2027,32 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                       />
                     </label>
                     <span className="whitespace-nowrap rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-3 py-1.5 text-xs font-bold text-indigo-400">
-                      {videoLibraryItems.length} items
+                      {homepageMediaCategoryItems.length} items
                     </span>
                   </div>
                 </div>
 
-                {videoLibraryItems.length === 0 ? (
+                {storageItemsLoading ? (
+                  <div className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${
+                    isDarkMode ? 'border-slate-800 text-slate-500 bg-slate-900/20' : 'border-slate-300 text-slate-500 bg-white/50'
+                  }`}>
+                    Loading homepage media…
+                  </div>
+                ) : storageItemsError && storageItems.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-rose-500/30 px-4 py-8 text-center text-sm text-rose-400">
+                    Unable to load homepage media: {storageItemsError}
+                  </div>
+                ) : videoLibraryItems.length === 0 ? (
                   <div className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${
                     isDarkMode ? 'border-slate-800 text-slate-500 bg-slate-900/20' : 'border-slate-300 text-slate-500 bg-white/50'
                   }`}>
                     No homepage media uploaded yet. Upload your first file above.
+                  </div>
+                ) : homepageMediaCategoryItems.length === 0 ? (
+                  <div className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${
+                    isDarkMode ? 'border-slate-800 text-slate-500 bg-slate-900/20' : 'border-slate-300 text-slate-500 bg-white/50'
+                  }`}>
+                    No media in this category yet.
                   </div>
                 ) : filteredVideoItems.length === 0 ? (
                   <div className={`rounded-xl border border-dashed px-4 py-8 text-center text-sm ${

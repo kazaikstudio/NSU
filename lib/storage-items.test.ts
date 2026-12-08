@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getStorageHomepageCategory,
+  getStoragePictureCategory,
   isImageStorageItem,
   isVideoStorageItem,
   updateStorageItemTitle,
@@ -15,6 +16,19 @@ test('media storage items are recognized from their folder even when their type 
 test('media folders take precedence over a conflicting storage type', () => {
   assert.equal(isVideoStorageItem({ type: 'video', file_url: '/api/uploads/Pic/photo.jpg' }), false);
   assert.equal(isImageStorageItem({ type: 'image', file_url: '/api/uploads/videos/clip.mp4' }), false);
+});
+
+test('uncategorized legacy images belong to Pictures while artwork stays separate', () => {
+  assert.equal(getStoragePictureCategory({ type: 'image', file_url: '/api/uploads/Pic/photo.jpg' }), 'pictures');
+  assert.equal(
+    getStoragePictureCategory({
+      type: 'image',
+      file_url: '/api/uploads/Pic/artwork.jpg',
+      picture_category: 'artwork',
+    }),
+    'artwork',
+  );
+  assert.equal(getStoragePictureCategory({ type: 'video', file_url: '/api/uploads/videos/clip.mp4' }), null);
 });
 
 test('homepage media category can override the inferred category', () => {

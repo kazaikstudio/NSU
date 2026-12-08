@@ -6,6 +6,7 @@ import {
   getInMemoryStorageItems,
   pushInMemoryStorageItem,
   type HomepageMediaCategory,
+  type PictureCategory,
 } from '@/lib/storage-items';
 import pool from '@/lib/db';
 import { shouldTranscodeVideo, transcodeVideoToStreamable } from '@/lib/video-transcode';
@@ -31,6 +32,7 @@ async function ensureStorageTable() {
             thumbnail_url TEXT,
             thumbnail_drive_file_id TEXT,
             homepage_category TEXT,
+            picture_category TEXT,
             source TEXT NOT NULL DEFAULT 'talk-show',
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           )
@@ -44,6 +46,7 @@ async function ensureStorageTable() {
         await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS drive_file_id TEXT`);
         await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS thumbnail_drive_file_id TEXT`);
         await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS homepage_category TEXT`);
+        await client.query(`ALTER TABLE storage_items ADD COLUMN IF NOT EXISTS picture_category TEXT`);
       } finally {
         client.release();
       }
@@ -62,7 +65,7 @@ async function loadStorageItems(isTalkShowFilter: boolean, isPrimaryFilter: bool
     await ensureStorageTable();
 
     let queryText = `
-      SELECT id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", homepage_category AS "homepageCategory", source, created_at AS "createdAt"
+      SELECT id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", homepage_category AS "homepageCategory", picture_category AS "pictureCategory", source, created_at AS "createdAt"
       FROM storage_items`;
     const queryParams: string[] = [];
 
@@ -82,6 +85,7 @@ async function loadStorageItems(isTalkShowFilter: boolean, isPrimaryFilter: bool
         file_url: row.fileUrl,
         thumbnail_url: row.thumbnailUrl,
         homepage_category: row.homepageCategory,
+        picture_category: row.pictureCategory,
         source: row.source,
         created_at: row.createdAt,
       })),
@@ -96,6 +100,7 @@ async function loadStorageItems(isTalkShowFilter: boolean, isPrimaryFilter: bool
         file_url: item.file_url || item.fileUrl || '',
         thumbnail_url: item.thumbnail_url || null,
         homepage_category: item.homepage_category || null,
+        picture_category: item.picture_category || null,
         source: item.source || 'talk-show',
         created_at: item.created_at || item.createdAt,
       })),
@@ -179,6 +184,7 @@ export async function POST(request: Request) {
   let uploadedThumbnail: File | null = null;
   let source = 'talk-show';
   let homepageCategory: HomepageMediaCategory | null = null;
+  let pictureCategory: PictureCategory | null = null;
 
   if (isMultipart) {
     const formData = await request.formData();
@@ -200,6 +206,13 @@ export async function POST(request: Request) {
       }
       homepageCategory = categoryCandidate;
     }
+    const pictureCategoryCandidate = formData.get('pictureCategory');
+    if (pictureCategoryCandidate !== null) {
+      if (pictureCategoryCandidate !== 'pictures' && pictureCategoryCandidate !== 'artwork') {
+        return NextResponse.json({ error: 'Invalid picture category' }, { status: 400 });
+      }
+      pictureCategory = pictureCategoryCandidate;
+    }
     const fileCandidate = formData.get('file');
     uploadedFile = fileCandidate instanceof File ? fileCandidate : null;
     const thumbnailCandidate = formData.get('thumbnail');
@@ -218,6 +231,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Invalid homepage category' }, { status: 400 });
       }
       homepageCategory = body.homepageCategory;
+    }
+    if (body?.pictureCategory !== undefined && body.pictureCategory !== null) {
+      if (body.pictureCategory !== 'pictures' && body.pictureCategory !== 'artwork') {
+        return NextResponse.json({ error: 'Invalid picture category' }, { status: 400 });
+      }
+      pictureCategory = body.pictureCategory;
     }
   }
 
@@ -337,11 +356,11 @@ export async function POST(request: Request) {
     const id = `storage-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const result = await pool.query(
       `
-        INSERT INTO storage_items (id, title, type, file_url, drive_file_id, source, thumbnail_url, thumbnail_drive_file_id, homepage_category)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        RETURNING id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", homepage_category AS "homepageCategory", source, created_at AS "createdAt"
+        INSERT INTO storage_items (id, title, type, file_url, drive_file_id, source, thumbnail_url, thumbnail_drive_file_id, homepage_category, picture_category)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        RETURNING id, title, type, file_url AS "fileUrl", thumbnail_url AS "thumbnailUrl", homepage_category AS "homepageCategory", picture_category AS "pictureCategory", source, created_at AS "createdAt"
       `,
-      [id, title, type, publicUrl, uploadedDriveFileId, source, thumbnailUrl, thumbnailDriveFileId, homepageCategory]
+      [id, title, type, publicUrl, uploadedDriveFileId, source, thumbnailUrl, thumbnailDriveFileId, homepageCategory, pictureCategory]
     );
 
     const row = result.rows[0];
@@ -360,6 +379,7 @@ export async function POST(request: Request) {
         file_url: row.fileUrl,
         thumbnail_url: row.thumbnailUrl,
         homepage_category: row.homepageCategory,
+        picture_category: row.pictureCategory,
         source: row.source,
         created_at: row.createdAt,
       },
@@ -373,6 +393,7 @@ export async function POST(request: Request) {
       type: item.type,
       fileUrl: item.file_url,
       homepage_category: homepageCategory,
+      picture_category: pictureCategory,
       source,
       createdAt: item.created_at,
     };
