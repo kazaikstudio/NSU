@@ -18,7 +18,7 @@ import {
 import DockBar from '../../../components/DockBar'
 import { startDirectUrlDownload } from '@/lib/direct-url-download'
 import { buildMediaDownloadFilename } from '@/lib/download'
-import { isImageStorageItem } from '@/lib/storage-items'
+import { isImageStorageItem, matchesStorageItemSearch } from '@/lib/storage-items'
 
 const SAVED_LIKES_KEY = 'nsu-gallery-likes'
 const EMPTY_LIKES: ReadonlySet<string> = new Set<string>()
@@ -293,7 +293,7 @@ function ImageGalleryGrid() {
   }, [])
 
   const normalizedSearch = searchTerm.trim().toLowerCase()
-  const searchedImages = images.filter((image) => image.title.toLowerCase().includes(normalizedSearch))
+  const searchedImages = images.filter((image) => matchesStorageItemSearch(image, normalizedSearch))
   const visibleImages = searchedImages.filter((image) => {
     if (galleryFilter === 'favorites') return likedIds.has(image.id)
     return galleryFilter === 'all' || image.category === galleryFilter

@@ -5,6 +5,7 @@ import {
   getStoragePictureCategory,
   isImageStorageItem,
   isVideoStorageItem,
+  matchesStorageItemSearch,
   updateStorageItemTitle,
 } from './storage-items';
 
@@ -16,6 +17,18 @@ test('media storage items are recognized from their folder even when their type 
 test('media folders take precedence over a conflicting storage type', () => {
   assert.equal(isVideoStorageItem({ type: 'video', file_url: '/api/uploads/Pic/photo.jpg' }), false);
   assert.equal(isImageStorageItem({ type: 'image', file_url: '/api/uploads/videos/clip.mp4' }), false);
+});
+
+test('picture search matches descriptive filenames when the title is numeric', () => {
+  const image = {
+    title: '1796733177411',
+    url: '/api/uploads/Pic/1796733177411-helicopter-photo.jpg',
+  };
+
+  assert.equal(matchesStorageItemSearch(image, 'helicopter'), true);
+  assert.equal(matchesStorageItemSearch(image, 'HELICOPTER'), true);
+  assert.equal(matchesStorageItemSearch(image, 'unrelated'), false);
+  assert.equal(matchesStorageItemSearch(image, '  '), true);
 });
 
 test('uncategorized legacy images belong to Pictures while artwork stays separate', () => {

@@ -7,6 +7,7 @@ export interface StorageItemLike {
   type: string;
   file_url?: string;
   fileUrl?: string;
+  url?: string;
   thumbnail_url?: string;
   homepage_category?: HomepageMediaCategory | null;
   picture_category?: PictureCategory | null;
@@ -19,9 +20,34 @@ type StorageItemClassification = {
   type?: string;
   file_url?: string;
   fileUrl?: string;
+  url?: string;
+  title?: string;
+  file_name?: string;
+  fileName?: string;
+  thumbnail_url?: string | null;
   homepage_category?: HomepageMediaCategory | null;
   picture_category?: PictureCategory | null;
 };
+
+function normalizeStorageSearchText(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/%20/gi, ' ')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function matchesStorageItemSearch(
+  item: StorageItemClassification,
+  query: string,
+) {
+  const normalizedQuery = normalizeStorageSearchText(query);
+  if (!normalizedQuery) return true;
+
+  return [item.title, item.file_name, item.fileName, item.file_url, item.fileUrl, item.url]
+    .some((value) => value && normalizeStorageSearchText(value).includes(normalizedQuery));
+}
 
 function getStorageItemUrl(item: StorageItemClassification) {
   return (item.file_url || item.fileUrl || '').toLowerCase().split(/[?#]/, 1)[0];

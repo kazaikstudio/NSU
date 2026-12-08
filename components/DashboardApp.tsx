@@ -11,6 +11,7 @@ import {
   getStoragePictureCategory,
   isImageStorageItem,
   isVideoStorageItem,
+  matchesStorageItemSearch,
   type HomepageMediaCategory,
   type PictureCategory,
 } from '@/lib/storage-items';
@@ -207,7 +208,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
     ? pictureItems
     : pictureItems.filter((item) => getStoragePictureCategory(item) === pictureLibraryCategory);
   const filteredPictureItems = pictureCategoryItems.filter((item) =>
-    item.title.toLowerCase().includes(pictureSearchTerm.trim().toLowerCase())
+    matchesStorageItemSearch(item, pictureSearchTerm)
   );
   const [totalUploads, setTotalUploads] = useState(() => dashboardDataCache?.totalUploads ?? 0);
   const [driveStorage, setDriveStorage] = useState<DriveStorage | null>(() => dashboardDataCache?.driveStorage ?? null);
@@ -1501,7 +1502,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                   </div>
                 </form>
 
-                {(pictureUploading || pictureUploadProgress > 0) && (
+                {pictureUploading && (
                   <div className={`mt-4 rounded-xl border p-3 ${
                     isDarkMode ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-emerald-200 bg-emerald-50/70'
                   }`}>
@@ -1854,7 +1855,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                   </div>
 
                   {/* Progress Bar */}
-                  {(videoUploading || videoUploadProgress > 0) && (
+                  {videoUploading && (
                     <div className="mt-4 rounded-xl border p-4 bg-slate-950/20 border-slate-800/50">
                       <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-400">
                         <span className="flex items-center gap-2">

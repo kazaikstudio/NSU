@@ -1198,21 +1198,25 @@ function ArtistDetailPageContent() {
                 <div className="mt-4 rounded-lg border border-slate-800 bg-slate-900/70 p-3" aria-live="polite">
                   <div className="mb-2 flex items-center justify-between text-xs text-slate-300">
                     <span>{processMessage}</span>
-                    <span>{isSaving ? saveProgress : uploadProgress}%</span>
+                    {(isUploading || isSaving) && (
+                      <span>{isSaving ? saveProgress : uploadProgress}%</span>
+                    )}
                   </div>
-                  <div
-                    className="h-2 overflow-hidden rounded-full bg-slate-800"
-                    role="progressbar"
-                    aria-label={isSaving ? 'Saving image changes' : 'Uploading track'}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={isSaving ? saveProgress : uploadProgress}
-                  >
+                  {(isUploading || isSaving) && (
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${isSaving ? 'bg-emerald-500' : 'bg-indigo-500'}`}
-                      style={{ width: `${isSaving ? saveProgress : uploadProgress}%` }}
-                    />
-                  </div>
+                      className="h-2 overflow-hidden rounded-full bg-slate-800"
+                      role="progressbar"
+                      aria-label={isSaving ? 'Saving image changes' : 'Uploading track'}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={isSaving ? saveProgress : uploadProgress}
+                    >
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${isSaving ? 'bg-emerald-500' : 'bg-indigo-500'}`}
+                        style={{ width: `${isSaving ? saveProgress : uploadProgress}%` }}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
