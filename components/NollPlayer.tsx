@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import Image from 'next/image';
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   Download,
   Heart,
   Loader2,
@@ -121,6 +123,7 @@ export default function NollPlayer() {
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<'off' | 'all' | 'one'>('off');
   const [downloadStatus, setDownloadStatus] = useState<'idle' | 'downloading' | 'done' | 'error'>('idle');
+  const [isFavoritesSheetOpen, setIsFavoritesSheetOpen] = useState(false);
   const downloadTimerRef = useRef<number | null>(null);
   const volumeSliderRef = useRef<HTMLInputElement | null>(null);
 
@@ -233,6 +236,7 @@ export default function NollPlayer() {
       queueRef.current = filtered;
       setQueue(filtered);
       setActiveTab('queue');
+      setIsFavoritesSheetOpen(false);
       playAt(bounded, filtered);
     },
     [favorites, playAt]
@@ -242,7 +246,10 @@ export default function NollPlayer() {
     (next: PlayerOpenPayload | null) => {
       payloadRef.current = next;
       setPayload(next);
-      if (!next) return;
+      if (!next) {
+        setIsFavoritesSheetOpen(false);
+        return;
+      }
 
       const nextQueue = next.queue ?? [next.track];
       const matchedIndex = next.track
@@ -450,6 +457,7 @@ export default function NollPlayer() {
   };
 
   const handleClose = useCallback(() => {
+    setIsFavoritesSheetOpen(false);
     closeAudioPlayer();
   }, []);
 
@@ -574,7 +582,7 @@ export default function NollPlayer() {
   return (
     <>
       {payload && track && (
-        <div className="fixed inset-0 z-100 flex animate-[player-overlay-in_220ms_ease-out] flex-col bg-backnav text-primary">
+        <div className="fixed inset-0 z-100 flex h-dvh animate-[player-overlay-in_220ms_ease-out] flex-col overflow-hidden bg-backnav text-primary overscroll-none lg:inset-0 lg:h-dvh">
           {/* Subtle YouTube Music–style ambient backdrop derived from cover art */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -588,7 +596,7 @@ export default function NollPlayer() {
           />
 
           {/* Main Shell */}
-          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-5 pt-5 pb-4 sm:px-8 sm:pt-7 lg:px-14 lg:pt-8 lg:pb-6">
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-5 pt-[calc(.75rem+env(safe-area-inset-top))] pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-7 lg:px-14 lg:pt-8 lg:pb-6">
             <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col lg:max-w-360">
               {/* Mobile Top Bar */}
               <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center pb-4 lg:hidden">
@@ -606,23 +614,6 @@ export default function NollPlayer() {
                 </span>
 
                 <div className="flex items-center gap-0.5 justify-self-end">
-                  <button
-                    type="button"
-                    onClick={handleToggleFavorite}
-                    aria-label={
-                      isFavorite
-                        ? `Remove ${track.title || 'current track'} from favorites`
-                        : `Add ${track.title || 'current track'} to favorites`
-                    }
-                    aria-pressed={isFavorite}
-                    title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                    className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-card1/10 active:scale-95 ${
-                      isFavorite ? 'text-navlink' : 'text-secondry/70 hover:text-primary'
-                    }`}
-                  >
-                    <Heart className={`h-5 w-5 ${isFavorite ? 'fill-current' : ''}`} />
-                  </button>
-
                   {downloadUrl ? (
                     <button
                       type="button"
@@ -644,27 +635,139 @@ export default function NollPlayer() {
               </header>
 
               {/* Mobile Artwork & Metadata (< lg) */}
-              <div className="flex min-h-0 flex-1 flex-col justify-between lg:hidden">
-                <div className="my-auto flex flex-col items-center">
-                  <div className="relative aspect-square w-full max-w-82.5 overflow-hidden rounded-lg bg-mrow/40 shadow-2xl shadow-black/25 dark:shadow-black/70">
+              <div className="flex min-h-0 flex-1 flex-col justify-start lg:hidden">
+                <div className="mt-6 flex w-full flex-col items-center">
+                  <div className="relative aspect-square w-full max-w-[360px] overflow-hidden rounded-lg bg-mrow/40 shadow-2xl shadow-black/25 dark:shadow-black/70">
                     <Image
                       fill
                       unoptimized
                       src={track.thumbnailUrl || '/noll.jpg'}
                       alt={track.title}
-                      sizes="330px"
+                      sizes="360px"
                       className="object-cover"
                     />
                   </div>
 
-                  <div className="mt-6 w-full text-center">
-                    <h2 className="truncate text-2xl font-bold tracking-tight text-primary">
-                      {track.title || 'Untitled Track'}
-                    </h2>
-                    <p className="mt-1 truncate text-sm text-secondry/70">
-                      {track.artist || 'Audio Track'}
-                    </p>
+                  <div className="mt-7 flex w-full items-center justify-between">
+                    <div className="min-w-0 pr-4">
+                      <h2 className="truncate text-2xl font-bold tracking-tight text-primary">
+                        {track.title || 'Untitled Track'}
+                      </h2>
+                      <p className="mt-1 truncate text-sm text-secondry/70">
+                        {track.artist || 'Audio Track'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleToggleFavorite}
+                      aria-label={
+                        isFavorite
+                          ? `Remove ${track.title || 'current track'} from favorites`
+                          : `Add ${track.title || 'current track'} to favorites`
+                      }
+                      aria-pressed={isFavorite}
+                      title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors active:scale-95 ${
+                        isFavorite ? 'text-navlink' : 'text-secondry/70 hover:text-primary'
+                      }`}
+                    >
+                      <Heart className={`h-5 w-5 ${isFavorite ? 'fill-current' : ''}`} />
+                    </button>
                   </div>
+                </div>
+              </div>
+
+              {/* Mobile Scrubber & Transport Controls */}
+              <div className="mx-auto flex w-full max-w-md flex-col gap-2 px-1 pb-1 lg:hidden">
+                <div className="flex flex-col gap-3">
+                  <div className="relative flex h-1 w-full items-center">
+                    <input
+                      type="range"
+                      min={0}
+                      max={duration > 0 ? duration : 0}
+                      step={0.1}
+                      value={
+                        isSeeking
+                          ? scrubTime
+                          : Math.min(currentTime, duration > 0 ? duration : 0)
+                      }
+                      onChange={(e) => {
+                        setScrubTime(Number(e.target.value));
+                        setIsSeeking(true);
+                      }}
+                      onPointerDown={() => setIsSeeking(true)}
+                      onPointerUp={(e) => commitSeek(Number(e.currentTarget.value))}
+                      onPointerCancel={(e) => commitSeek(Number(e.currentTarget.value))}
+                      aria-label="Seek track position"
+                      style={{
+                        background: `linear-gradient(to right, var(--color-navlink) ${progressPercent}%, color-mix(in srgb, var(--color-primary) 14%, transparent) ${progressPercent}%)`,
+                      }}
+                      className="block h-1.5 w-full cursor-pointer appearance-none rounded-full bg-transparent [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-navlink [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-navlink [&::-webkit-slider-thumb]:shadow-[0_0_10px_var(--color-navlink)]"
+                    />
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between text-[11px] font-medium tabular-nums text-secondry/65">
+                    <span>{formatTime(displayTime)}</span>
+                    <span>{formatTime(duration)}</span>
+                  </div>
+                </div>
+
+                <div className="flex w-full items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    aria-label="Stop"
+                    title="Stop"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-secondry/65 transition-colors hover:text-primary active:scale-95"
+                  >
+                    <Square className="h-4 w-4 fill-current" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    aria-label="Previous track"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-primary/85 transition-transform active:scale-95"
+                  >
+                    <SkipBack className="h-6 w-6" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleTogglePlay}
+                    aria-label={isEffectivelyPlaying ? 'Pause' : 'Play'}
+                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-navlink text-white shadow-lg shadow-navlink/40 transition-all active:scale-95 dark:text-backnav"
+                  >
+                    {isEffectivelyPlaying ? (
+                      <Pause className="h-6 w-6 fill-current" />
+                    ) : (
+                      <Play className="ml-0.5 h-6 w-6 fill-current" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    aria-label="Next track"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-primary/85 transition-transform active:scale-95"
+                  >
+                    <SkipForward className="h-6 w-6" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleRepeat}
+                    aria-label={`Repeat mode: ${repeatMode}`}
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors active:scale-95 ${
+                      repeatMode !== 'off' ? 'text-navlink' : 'text-secondry/65'
+                    }`}
+                  >
+                    {repeatMode === 'one' ? (
+                      <Repeat1 className="h-5 w-5" />
+                    ) : (
+                      <Repeat className="h-5 w-5" />
+                    )}
+                  </button>
                 </div>
               </div>
 
@@ -1028,8 +1131,105 @@ export default function NollPlayer() {
             </div>
           </div>
 
-          {/* Bottom Bar: Preserved Full-Bleed Start-to-End Dock on Desktop + Mobile Controls */}
-          <div className="relative z-10 w-full shrink-0 border-t border-card1/10 bg-cardcl/85 px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-2xl sm:px-8 lg:px-0 lg:pt-0 lg:pb-0">
+          {/* Mobile Loved / Favorites Opener (< lg) */}
+          {!isFavoritesSheetOpen && (
+            <button
+              type="button"
+              onClick={() => setIsFavoritesSheetOpen(true)}
+              aria-label="Open loved favorites"
+              className="fixed inset-x-3 bottom-[calc(.75rem+env(safe-area-inset-bottom))] z-109 flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/10 text-primary/90 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] backdrop-blur-2xl lg:hidden"
+            >
+              <ChevronUp className="mr-1.5 h-4 w-4 opacity-80" />
+              <span className="text-[11px] font-semibold tracking-[0.2em] uppercase">
+                Loved
+              </span>
+            </button>
+          )}
+
+          {/* Mobile Bottom Loved / Favorites Slide-Up Sheet (< lg) */}
+          <div
+            className={`fixed inset-x-3 bottom-0 z-110 flex flex-col overflow-hidden rounded-t-[24px] border-t border-white/15 bg-white/10 shadow-[0_-10px_40px_rgba(0,0,0,0.35)] backdrop-blur-2xl transition-transform duration-300 ease-out lg:hidden ${
+              isFavoritesSheetOpen ? 'h-[78dvh] translate-y-0' : 'h-[78dvh] translate-y-full pointer-events-none'
+            }`}
+          >
+            {/* Pull / Toggle Handle */}
+            <button
+              type="button"
+              onClick={() => setIsFavoritesSheetOpen((prev) => !prev)}
+              aria-expanded={isFavoritesSheetOpen}
+              aria-label={isFavoritesSheetOpen ? 'Collapse loved favorites' : 'Expand loved favorites'}
+              className="relative flex h-11 shrink-0 items-center justify-center px-3 text-primary/90 active:opacity-80"
+            >
+              <span className="absolute left-3">
+                {isFavoritesSheetOpen ? (
+                  <ChevronDown className="h-4 w-4 opacity-80" />
+                ) : (
+                  <ChevronUp className="h-4 w-4 opacity-80" />
+                )}
+              </span>
+              <span className="text-[11px] font-semibold tracking-[0.2em] text-secondry/75 uppercase">
+                Loved / Favourite
+              </span>
+              {isFavoritesSheetOpen && (
+                <span className="absolute right-3 rounded-full bg-card1/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-secondry/75">
+                  {favoriteTracks.length}
+                </span>
+              )}
+            </button>
+
+            {/* Loved / Favorites Body */}
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+              {favoriteTracks.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center py-12 text-center text-sm text-secondary/75">
+                  <Heart className="mb-2 h-7 w-7 opacity-50" />
+                  <p className="font-medium text-primary">No loved favorites yet</p>
+                  <p className="max-w-xs text-xs text-secondary/70">
+                    Tap the heart icon to save tracks to your favorites.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {favoriteTracks.map((item, index) => {
+                    const isActiveTrack = track.id === item.id;
+                    return (
+                      <button
+                        key={`${item.id}-${index}`}
+                        type="button"
+                        onClick={() => handleSelectFavorite(index)}
+                        className={`flex w-full items-center gap-3 rounded-xl border-b border-card1/8 px-2.5 py-2.5 text-left transition-colors ${
+                          isActiveTrack
+                            ? 'bg-navlink/15 text-primary'
+                            : 'text-Eltext1 hover:bg-card1/5'
+                        }`}
+                      >
+                        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-mrow/40">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.thumbnailUrl || '/noll.jpg'}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">
+                            {item.title || 'Untitled Track'}
+                          </p>
+                          <p className="truncate text-xs text-secondry/65">
+                            {item.artist || 'Audio Track'}
+                          </p>
+                        </div>
+                        <Heart className="h-4 w-4 shrink-0 fill-navlink text-navlink" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Desktop Full-Bleed Dock */}
+          <div className="relative z-10 hidden w-full shrink-0 border-t border-card1/10 bg-cardcl/85 backdrop-blur-2xl lg:block lg:px-0">
             {/* Desktop Full-Width Progress Bar (Start to End) */}
             <div className="hidden w-full flex-col lg:flex">
               <div className="relative flex w-full items-center">
@@ -1261,128 +1461,6 @@ export default function NollPlayer() {
               </div>
             </div>
 
-            {/* Mobile Scrubber & Transport Controls (< lg) */}
-            <div className="mx-auto flex w-full max-w-md flex-col gap-4 lg:hidden">
-              <div>
-                <input
-                  type="range"
-                  min={0}
-                  max={duration > 0 ? duration : 0}
-                  step={0.1}
-                  value={
-                    isSeeking
-                      ? scrubTime
-                      : Math.min(currentTime, duration > 0 ? duration : 0)
-                  }
-                  onChange={(e) => {
-                    setScrubTime(Number(e.target.value));
-                    setIsSeeking(true);
-                  }}
-                  onPointerDown={() => setIsSeeking(true)}
-                  onPointerUp={(e) => commitSeek(Number(e.currentTarget.value))}
-                  onPointerCancel={(e) => commitSeek(Number(e.currentTarget.value))}
-                  aria-label="Seek track position"
-                  style={{
-                    background: `linear-gradient(to right, var(--color-navlink) ${progressPercent}%, color-mix(in srgb, var(--color-primary) 14%, transparent) ${progressPercent}%)`,
-                  }}
-                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-transparent [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-navlink [&::-webkit-slider-thumb]:shadow-[0_0_10px_var(--color-navlink)] [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-navlink"
-                />
-                <div className="mt-1.5 flex items-center justify-between text-[11px] font-medium tabular-nums text-secondry/65">
-                  <div className="flex items-center gap-2">
-                    <span>{formatTime(displayTime)}</span>
-                    <button
-                      type="button"
-                      onClick={handleToggleMute}
-                      aria-label={isMuted ? 'Unmute' : 'Mute'}
-                      aria-pressed={isMuted}
-                      title={isMuted ? 'Unmute' : 'Mute'}
-                      className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors active:scale-90 ${
-                        isMuted ? 'text-navlink' : 'text-secondry/65 hover:text-primary'
-                      }`}
-                    >
-                      {isMuted ? (
-                        <VolumeX className="h-3.5 w-3.5" />
-                      ) : effectiveVolume < 0.5 ? (
-                        <Volume1 className="h-3.5 w-3.5" />
-                      ) : (
-                        <Volume2 className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleStop}
-                      aria-label="Stop"
-                      title="Stop"
-                      className="flex h-6 w-6 items-center justify-center rounded-lg text-secondry/65 transition-colors hover:text-primary active:scale-90"
-                    >
-                      <Square className="h-3 w-3 fill-current" />
-                    </button>
-                    <span>{formatTime(duration)}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between px-2">
-                <button
-                  type="button"
-                  onClick={handleToggleShuffle}
-                  aria-label="Toggle shuffle"
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                    isShuffle ? 'text-navlink' : 'text-secondry/65'
-                  }`}
-                >
-                  <Shuffle className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  aria-label="Previous track"
-                  className="flex h-11 w-11 items-center justify-center rounded-2xl text-primary/85 active:scale-95"
-                >
-                  <SkipBack className="h-6 w-6" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleTogglePlay}
-                  aria-label={isEffectivelyPlaying ? 'Pause' : 'Play'}
-                  className="flex h-14 w-14 items-center justify-center rounded-full bg-navlink text-white shadow-lg shadow-navlink/40 transition-all active:scale-95 dark:text-backnav"
-                >
-                  {isEffectivelyPlaying ? (
-                    <Pause className="h-6 w-6 fill-current" />
-                  ) : (
-                    <Play className="ml-0.5 h-6 w-6 fill-current" />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  aria-label="Next track"
-                  className="flex h-11 w-11 items-center justify-center rounded-2xl text-primary/85 active:scale-95"
-                >
-                  <SkipForward className="h-6 w-6" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleRepeat}
-                  aria-label={`Repeat mode: ${repeatMode}`}
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                    repeatMode !== 'off' ? 'text-navlink' : 'text-secondry/65'
-                  }`}
-                >
-                  {repeatMode === 'one' ? (
-                    <Repeat1 className="h-4 w-4" />
-                  ) : (
-                    <Repeat className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}
