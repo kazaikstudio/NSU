@@ -97,7 +97,7 @@ export default function FloatingButton() {
   };
 
   return (
-    <div className="pointer-events-none fixed right-4 bottom-24 z-40 sm:right-auto sm:bottom-8 sm:left-[calc(50%+164px)]">
+    <div className="pointer-events-none fixed left-4 bottom-24 z-40 sm:right-auto sm:bottom-8 sm:left-[calc(50%+164px)]">
       <div className="group pointer-events-auto relative flex items-center">
         {/* Hover Track Info Pill (Desktop, to the right of the button) */}
         <div className="pointer-events-none absolute top-1/2 left-full hidden ml-3 max-w-44 -translate-x-1.5 -translate-y-1/2 rounded-xl border border-white/10 bg-[#0d1016]/90 px-3.5 py-1.5 text-left opacity-0 shadow-xl backdrop-blur-xl transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 sm:block">
