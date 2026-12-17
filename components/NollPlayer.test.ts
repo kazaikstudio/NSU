@@ -1,14 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { extractFileId, getMetricLabel } from './AudioPlayer';
-
-test('getMetricLabel uses the correct singular/plural wording for the metric', () => {
-  assert.equal(getMetricLabel('plays', 1), 'Play');
-  assert.equal(getMetricLabel('plays', 2), 'Plays');
-  assert.equal(getMetricLabel('downloads', 1), 'Download');
-  assert.equal(getMetricLabel('downloads', 2), 'Downloads');
-});
+import { extractFileId } from './NollPlayer';
 
 test('extractFileId reads nested media ids with folders and encoded characters', () => {
   assert.equal(

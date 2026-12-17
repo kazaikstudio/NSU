@@ -3,7 +3,7 @@ import Script from "next/script";
 import type { CSSProperties } from "react";
 import "./globals.css";
 import ClientRequestCache from "@/components/ClientRequestCache";
-import AudioPlayer from "@/components/AudioPlayer";
+import NollPlayer from "@/components/NollPlayer";
 
 const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "");
 
@@ -58,7 +58,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col">
         <ClientRequestCache />
-        <AudioPlayer />
+        <NollPlayer />
         {children}
       </body>
     </html>

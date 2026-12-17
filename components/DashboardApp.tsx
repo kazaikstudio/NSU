@@ -1548,7 +1548,7 @@ export default function DashboardApp({ user }: { user: DashboardUser }) {
                     <h3 className="mb-3 text-base font-bold">Edit selected picture</h3>
                     {selectedPicture ? (
                       <>
-                    <div className="relative mb-3 aspect-[3/2] overflow-hidden rounded-lg bg-slate-950">
+                    <div className="relative mb-3 aspect-3/2 overflow-hidden rounded-lg bg-slate-950">
                       <Image
                         src={selectedPicture.file_url}
                         alt={selectedPicture.title}

@@ -1,15 +1,21 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, Pause, Play } from 'lucide-react';
 import { getTrackCounts, subscribeTrackCounts, type TrackCountsSnapshot } from '@/lib/audio-counts';
 import { downloadTrackFile } from '@/lib/download-track';
-import { readCachedData, writeCachedData } from '@/lib/client-cache';
 import { playNextAfter, primeNextAfter, registerPlaybackEntry, unregisterPlaybackEntry, type PlaybackEntry } from '@/lib/audio-playback';
-import { primeAudioStart } from '@/lib/audio-preload';
-import { openAudioPlayer, requestPlaybackToggle, type PlayerTrack } from '@/lib/audio-player';
+import { isAudioPlayerOpen, openAudioPlayer, requestPlaybackToggle, type PlayerTrack } from '@/lib/audio-player';
+import {
+  getEngineState,
+  pauseEngine,
+  playEngineTrack,
+  primeEngineAudio,
+  resumeEngine,
+  subscribeEngineEnded,
+} from '@/lib/audio-engine';
 import ShareDot from './ShareDot';
-import { clearNowPlaying, getNowPlaying, reportNowPlaying, subscribeNowPlaying, type NowPlayingSnapshot } from '@/lib/audio-now-playing';
+import { getNowPlaying, subscribeNowPlaying, type NowPlayingSnapshot } from '@/lib/audio-now-playing';
 import { extractStoredFileId, recordTrackPlay } from '@/lib/media-url';
 import { buildArtistCredit, buildAudioDownloadName } from '@/lib/download';
 import Pined from './Pined';
@@ -41,9 +47,8 @@ interface AudioRowProps {
   onNext?: () => void;
   playerQueue?: PlayerTrack[];
   playerQueueIndex?: number;
-  // When set, the row does not own an <audio> element — clicks play through
-  // the parent (e.g. the full-screen player's audio) instead. This keeps the
-  // exact same row visuals/behaviour inside the player's track list.
+  // When set, the row does not control playback directly — clicks go through
+  // the parent instead.
   delegatedPlay?: () => void;
   progress?: number;
 }
@@ -61,35 +66,6 @@ function getDownloadUrl(fileUrl: string | undefined, filename?: string, title?: 
   });
   if (artistName) params.set('artist', artistName);
   return `/api/dashboard/media/${encodeURIComponent(fileId)}?${params.toString()}`;
-}
-
-interface AudioCacheEntry {
-  currentTime: number;
-  wasPlaying: boolean;
-}
-
-function audioCacheKey(src: string) {
-  return `audio-row:${src}`;
-}
-
-const audioCache = new Map<string, AudioCacheEntry>();
-
-function getAudioCacheEntry(src: string): AudioCacheEntry | undefined {
-  const cached = audioCache.get(src);
-  if (cached) return cached;
-
-  const restored = readCachedData<AudioCacheEntry>(audioCacheKey(src));
-  if (restored == null) {
-    audioCache.delete(src);
-    return undefined;
-  }
-  audioCache.set(src, restored);
-  return restored;
-}
-
-function saveAudioCacheEntry(src: string, entry: AudioCacheEntry) {
-  audioCache.set(src, entry);
-  writeCachedData(audioCacheKey(src), entry);
 }
 
 export default function AudioRow({
@@ -110,46 +86,64 @@ export default function AudioRow({
   delegatedPlay,
   progress,
 }: AudioRowProps) {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const sourceKey = useId();
   const pinnedFileUrls = usePinnedTrackFileUrls();
   const [currentSrc, setCurrentSrc] = useState(src);
-  const [isPlaying, setIsPlaying] = useState(() => {
-    const cached = getAudioCacheEntry(src);
-    return cached?.wasPlaying ?? false;
-  });
   const [registrySnapshot, setRegistrySnapshot] = useState<NowPlayingSnapshot | undefined>(() => getNowPlaying(src));
   const [liveCounts, setLiveCounts] = useState<TrackCountsSnapshot | undefined>(() => getTrackCounts(src));
   const [isExpanded, setIsExpanded] = useState(false);
-  const [playProgress, setPlayProgress] = useState(0);
   const [downloadStatus, setDownloadStatus] = useState<'idle' | 'downloading' | 'done' | 'error'>('idle');
   const downloadTimerRef = useRef<number | null>(null);
   const downloadProgressRef = useRef(0);
-  const lastPersistRef = useRef(0);
   const playbackEntryRef = useRef<PlaybackEntry>({ title: '', play: () => {} });
 
   if (currentSrc !== src) {
     setCurrentSrc(src);
-    setPlayProgress(0);
-    setIsPlaying(getAudioCacheEntry(src)?.wasPlaying ?? false);
     setRegistrySnapshot(getNowPlaying(src));
     setLiveCounts(getTrackCounts(src));
     setIsExpanded(false);
   }
 
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
+  const artistCredit = buildArtistCredit(artistName, featuredArtistName);
+  const downloadName = buildAudioDownloadName(title, artistCredit || artistName);
+  const downloadUrl = getDownloadUrl(fileUrl, downloadName, title, artistCredit);
+  const hasArtistDetails = Boolean(artistCredit);
+  const isEffectivelyPlaying = registrySnapshot?.isPlaying ?? false;
 
-    audio.load();
-    const cached = getAudioCacheEntry(src);
-    if (cached) {
-      audio.currentTime = cached.currentTime;
-      if (cached.wasPlaying) {
-        audio.play().catch(() => {});
-      }
+  const startPlayback = () => {
+    if (delegatedPlay) {
+      delegatedPlay();
+      return;
     }
-  }, [src]);
+
+    const engine = getEngineState();
+    if (engine.track?.src === src) {
+      if (!engine.isPlaying) {
+        resumeEngine();
+        onPlay?.();
+        primeNextAfter(playbackEntryRef.current);
+      }
+      return;
+    }
+
+    recordTrackPlay(src);
+    playEngineTrack(
+      {
+        src,
+        title: title || 'Untitled Track',
+        artist: artistCredit || undefined,
+        thumbnailUrl,
+      },
+      { resumeCached: true }
+    );
+    onPlay?.();
+    primeNextAfter(playbackEntryRef.current);
+  };
+
+  // Start buffering this track early so clicking play starts almost instantly.
+  const primeAudio = () => {
+    if (delegatedPlay) return;
+    primeEngineAudio(src);
+  };
 
   useEffect(() => {
     return () => {
@@ -162,26 +156,8 @@ export default function AudioRow({
     };
   }, []);
 
-  // Pause this player when another audio element starts playing
-  useEffect(() => {
-    const handleGlobalPlay = (e: Event) => {
-      const audio = audioRef.current;
-      if (audio && e.target !== audio) {
-        audio.pause();
-        setIsPlaying(false);
-        setIsExpanded(false);
-      }
-    };
-
-    window.addEventListener('play', handleGlobalPlay, true);
-    return () => {
-      window.removeEventListener('play', handleGlobalPlay, true);
-    };
-  }, []);
-
-  // Mirror the shared now-playing registry so this row keeps showing as the
-  // active/playing row even when another element (e.g. the full-screen player)
-  // is streaming the same file and has paused this row's own audio element.
+  // Mirror the shared now-playing registry so this row always reflects the
+  // active playback source (row, full-screen player, or floating button).
   useEffect(() => {
     return subscribeNowPlaying(src, (snapshot) => {
       setRegistrySnapshot(snapshot);
@@ -196,20 +172,12 @@ export default function AudioRow({
     });
   }, [src]);
 
-  // Start buffering this track early so clicking play starts almost instantly.
-  const primeAudio = () => {
-    if (delegatedPlay) return;
-    primeAudioStart(src, audioRef.current);
-  };
-
   // Keep the auto-play queue entry in sync with this row's current title/play.
   useEffect(() => {
     playbackEntryRef.current.title = title;
     playbackEntryRef.current.prime = primeAudio;
     playbackEntryRef.current.play = () => {
-      const node = audioRef.current;
-      if (!node || !node.paused) return;
-      node.play().catch(() => {});
+      startPlayback();
     };
   });
 
@@ -220,110 +188,41 @@ export default function AudioRow({
     return () => unregisterPlaybackEntry(entry);
   }, []);
 
-  const togglePlay = async (e: React.MouseEvent) => {
+  // Advance to the next row when the shared engine finishes a track and the
+  // full-screen player is not open (while open, the player follows its queue).
+  useEffect(() => {
+    return subscribeEngineEnded((endedSrc) => {
+      if (endedSrc !== src) return;
+      if (isAudioPlayerOpen()) return;
+      playNextAfter(playbackEntryRef.current);
+    });
+  }, [src]);
+
+  const togglePlayback = () => {
+    if (delegatedPlay) {
+      if (isEffectivelyPlaying) requestPlaybackToggle(src);
+      else delegatedPlay();
+      return;
+    }
+
+    if (isEffectivelyPlaying) {
+      pauseEngine();
+      return;
+    }
+
+    startPlayback();
+  };
+
+  const togglePlay = (e: React.MouseEvent) => {
     e.stopPropagation();
-
-    // Row rendered inside the full-screen player: playback is delegated to the
-    // player's audio element, so toggle that source instead of this row's own.
-    if (delegatedPlay) {
-      if (registryPlaying) {
-        requestPlaybackToggle(src);
-      } else {
-        delegatedPlay();
-      }
-      return;
-    }
-
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    // If this row's own element is already producing sound, pause it.
-    if (!audio.paused) {
-      audio.pause();
-      setIsPlaying(false);
-      saveAudioCacheEntry(src, { currentTime: audio.currentTime, wasPlaying: false });
-      return;
-    }
-
-    // The actual file is streaming somewhere else (e.g. the full-screen player),
-    // so toggle that source instead of starting a duplicate playback.
-    if (registryPlaying) {
-      requestPlaybackToggle(src);
-      return;
-    }
-
-    // Kick off buffering right away so playback starts as soon as the first
-    // data arrives — hover priming may never fire on touch/keyboard taps.
-    primeAudio();
-
-    try {
-      recordTrackPlay(src);
-      await audio.play();
-      setIsPlaying(true);
-      setIsExpanded(true);
-      saveAudioCacheEntry(src, { currentTime: audio.currentTime, wasPlaying: true });
-    } catch (err) {
-      // AbortError is expected when playback is superseded by another track
-      // or a preload reset — not a real failure.
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      console.error('Play failed:', err);
-    }
+    togglePlayback();
   };
 
-  const handleRowClick = async () => {
+  const handleRowClick = () => {
     setIsExpanded(true);
-
-    if (delegatedPlay) {
-      // Inside the full-screen player, row click behaves exactly like the page
-      // rows: if this file is currently playing, toggle (pause) the streaming
-      // source; otherwise switch the player to this track.
-      if (registryPlaying) {
-        requestPlaybackToggle(src);
-        return;
-      }
-      delegatedPlay();
-      return;
-    }
-
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    // If this row's own element is already producing sound, pause it (toggle).
-    if (!audio.paused) {
-      audio.pause();
-      setIsPlaying(false);
-      saveAudioCacheEntry(src, { currentTime: audio.currentTime, wasPlaying: false });
-      return;
-    }
-
-    // If the file is streaming elsewhere (full-screen player), toggle that source
-    // instead of starting a second playback here.
-    if (registryPlaying) {
-      requestPlaybackToggle(src);
-      return;
-    }
-
-    // Kick off buffering right away so playback starts as soon as the first
-    // data arrives — hover priming may never fire on touch/keyboard taps.
-    primeAudio();
-
-    try {
-      recordTrackPlay(src);
-      await audio.play();
-      saveAudioCacheEntry(src, { currentTime: audio.currentTime, wasPlaying: true });
-    } catch (err) {
-      // AbortError is expected when playback is superseded by another track
-      // or a preload reset — not a real failure.
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      console.error('Play failed:', err);
-    }
+    togglePlayback();
   };
 
-  const artistCredit = buildArtistCredit(artistName, featuredArtistName);
-  const downloadName = buildAudioDownloadName(title, artistCredit || artistName);
-  const downloadUrl = getDownloadUrl(fileUrl, downloadName, title, artistCredit);
-  const hasArtistDetails = Boolean(artistCredit);
-  const registryPlaying = registrySnapshot?.isPlaying ?? false;
   const isPinned = (() => {
     if (!fileUrl && !src) return false;
     if (pinnedFileUrls.length === 0) return false;
@@ -338,10 +237,6 @@ export default function AudioRow({
     }
     return false;
   })();
-  // A row looks "playing" if its own <audio> is playing OR the shared registry
-  // says this file is being streamed (e.g. by the full-screen player), which
-  // keeps the clicked row highlighted even after the player closes.
-  const isEffectivelyPlaying = isPlaying || registryPlaying;
 
   // Live counts from the shared registry override the (possibly stale) props so
   // the number on screen matches the global source of truth the moment a play
@@ -372,9 +267,9 @@ export default function AudioRow({
       artist: artistCredit || undefined,
       fileName: downloadName,
       src,
-      onStatus: (status, progress) => {
+      onStatus: (status, progressValue) => {
         setDownloadStatus(status);
-        downloadProgressRef.current = progress;
+        downloadProgressRef.current = progressValue;
         if (status === 'done' || status === 'error') {
           if (downloadTimerRef.current) {
             window.clearTimeout(downloadTimerRef.current);
@@ -394,78 +289,6 @@ export default function AudioRow({
     }
   };
 
-  const audioTag = delegatedPlay ? null : (
-    <audio
-      ref={audioRef}
-      preload="none"
-      src={src}
-onPlay={() => {
-          setIsPlaying(true);
-          const audio = audioRef.current;
-          if (audio) saveAudioCacheEntry(src, { currentTime: audio.currentTime, wasPlaying: true });
-          reportNowPlaying({
-            src,
-            currentTime: audio?.currentTime ?? 0,
-            isPlaying: true,
-            title,
-            artist: artistCredit || undefined,
-            thumbnailUrl,
-            duration: audio?.duration,
-          }, sourceKey);
-          primeNextAfter(playbackEntryRef.current);
-          onPlay?.();
-        }}
-        onPause={() => {
-          setIsPlaying(false);
-          const audio = audioRef.current;
-          if (audio) saveAudioCacheEntry(src, { currentTime: audio.currentTime, wasPlaying: false });
-          reportNowPlaying({
-            src,
-            currentTime: audio?.currentTime ?? 0,
-            isPlaying: false,
-            title,
-            artist: artistCredit || undefined,
-            thumbnailUrl,
-            duration: audio?.duration,
-          }, sourceKey);
-        }}
-      onTimeUpdate={() => {
-        const audio = audioRef.current;
-        if (!audio) return;
-        const nextTime = audio.currentTime;
-        if (isFinite(audio.duration) && audio.duration > 0) {
-          setPlayProgress((nextTime / audio.duration) * 100);
-        }
-        reportNowPlaying({
-          src,
-          currentTime: nextTime,
-          isPlaying: !audio.paused,
-          title,
-          artist: artistCredit || undefined,
-          thumbnailUrl,
-          duration: audio.duration,
-        }, sourceKey);
-        const now = Date.now();
-        if (now - lastPersistRef.current >= 1000) {
-          lastPersistRef.current = now;
-          saveAudioCacheEntry(src, { currentTime: nextTime, wasPlaying: !audio.paused });
-        } else {
-          audioCache.set(src, { currentTime: nextTime, wasPlaying: !audio.paused });
-        }
-      }}
-      onEnded={() => {
-        setIsPlaying(false);
-        setPlayProgress(0);
-        audioCache.delete(src);
-        writeCachedData(audioCacheKey(src), null);
-        clearNowPlaying(src);
-        playNextAfter(playbackEntryRef.current);
-      }}
-      className="sr-only"
-      aria-label={`Audio player for ${title}`}
-    />
-  );
-
   const playButton = (
     <button
       type="button"
@@ -482,7 +305,6 @@ onPlay={() => {
   if (!hasArtistDetails) {
     return (
       <div onClick={handleRowClick} onPointerEnter={primeAudio} onFocus={primeAudio} className="cursor-pointer">
-        {audioTag}
         {isExpanded || isEffectivelyPlaying ? playButton : (
           <div className="flex min-w-0 items-center gap-1.5 text-Eltext1 text-sm font-semibold truncate">
             {isPinned && <Pined size="sm" />}
@@ -493,15 +315,15 @@ onPlay={() => {
     );
   }
 
-  // Progress bar stays live no matter who is streaming the file: the row's own
-  // <audio> (playProgress) or another source like the full-screen player
-  // (registry snapshot fed through the `progress` prop in the player).
+  // Progress bar stays live no matter which surface is driving playback: the
+  // shared engine reports time updates into the now-playing registry.
+  const registryDuration = registrySnapshot?.duration ?? 0;
   const registryProgress =
-    registrySnapshot?.duration && registrySnapshot.duration > 0
-      ? Math.min(100, (registrySnapshot.currentTime / registrySnapshot.duration) * 100)
+    Number.isFinite(registryDuration) && registryDuration > 0
+      ? Math.min(100, Math.max(0, ((registrySnapshot?.currentTime ?? 0) / registryDuration) * 100))
       : 0;
   const progressBarVisible = isEffectivelyPlaying;
-  const progressBarValue = delegatedPlay ? (progress ?? 0) : isPlaying ? playProgress : registryProgress;
+  const progressBarValue = delegatedPlay ? (progress ?? 0) : registryProgress;
 
   return (
     <article
@@ -517,7 +339,6 @@ onPlay={() => {
           isEffectivelyPlaying ? 'opacity-100' : 'opacity-0'
         }`}
       />
-      {audioTag}
 
       <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-3">
         <div className="shrink-0">

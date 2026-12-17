@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Music2, Mic2, Search, Mic } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import DockBar from './DockBar';
+import FloatingButton from './FloatingButton';
 import ArtistList from './ArtistList';
 import { readCachedData, writeCachedData } from '@/lib/client-cache';
 import { fetchAudioData, readCachedAudioData } from '@/lib/audio-data';
@@ -366,6 +367,8 @@ export default function AudioPageClient() {
           <ArtistList searchTerm={artistSearchTerm} sortOrder={artistSortOrder} />
         </div>
       </div>
+
+      <FloatingButton />
     </main>
   );
 }

@@ -4,6 +4,7 @@ export interface PlayerTrack {
   artist?: string;
   src: string;
   thumbnailUrl?: string;
+  artistProfileUrl?: string;
   fileUrl?: string;
   fileName?: string;
   playCount?: number;
@@ -17,6 +18,7 @@ export function playerTrackFor(
   options: {
     artist?: string;
     thumbnailUrl?: string;
+    artistProfileUrl?: string;
     fileUrl?: string;
     fileName?: string;
     playCount?: number;
@@ -29,6 +31,7 @@ export function playerTrackFor(
     artist: options.artist,
     src,
     thumbnailUrl: options.thumbnailUrl || '/noll.jpg',
+    artistProfileUrl: options.artistProfileUrl,
     fileUrl: options.fileUrl,
     fileName: options.fileName,
     playCount: typeof options.playCount === 'number' ? options.playCount : undefined,
@@ -57,6 +60,10 @@ export function openAudioPlayer(payload: PlayerOpenPayload) {
 export function closeAudioPlayer() {
   currentPayload = null;
   listeners.forEach((listener) => listener(currentPayload));
+}
+
+export function isAudioPlayerOpen() {
+  return currentPayload !== null;
 }
 
 export function subscribeAudioPlayer(listener: PlayerListener) {
