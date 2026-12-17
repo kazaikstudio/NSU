@@ -6,7 +6,7 @@ import {
   Check,
   ChevronLeft,
   Download,
-  ListMusic,
+  Heart,
   Loader2,
   Mic2,
   Pause,
@@ -30,6 +30,12 @@ import {
   type PlayerTrack,
 } from '@/lib/audio-player';
 import { fetchAudioData } from '@/lib/audio-data';
+import {
+  getAudioFavorites,
+  getServerAudioFavorites,
+  subscribeAudioFavorites,
+  toggleAudioFavorite,
+} from '@/lib/audio-favorites';
 import { downloadTrackFile } from '@/lib/download-track';
 import { buildAudioDownloadName } from '@/lib/download';
 import { extractStoredFileId } from '@/lib/media-url';
@@ -106,6 +112,8 @@ export default function NollPlayer() {
   const [track, setTrack] = useState<PlayerTrack | null>(null);
   const [allTracks, setAllTracks] = useState<PlayerTrack[]>([]);
   const [selectedArtist, setSelectedArtist] = useState<string | null>(null);
+  const [selectedFavorites, setSelectedFavorites] = useState(false);
+  const [activeTab, setActiveTab] = useState<'queue' | 'artists' | 'favorites'>('queue');
   const [queue, setQueue] = useState<PlayerTrack[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
   const [isSeeking, setIsSeeking] = useState(false);
@@ -120,6 +128,11 @@ export default function NollPlayer() {
     subscribeEngineState,
     getEngineState,
     getEngineServerState
+  );
+  const favorites = useSyncExternalStore(
+    subscribeAudioFavorites,
+    getAudioFavorites,
+    getServerAudioFavorites
   );
   const engineMatchesTrack = Boolean(track && engineState.track?.src === track.src);
   const isEffectivelyPlaying = engineMatchesTrack && engineState.isPlaying;
@@ -150,6 +163,11 @@ export default function NollPlayer() {
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [allTracks]);
 
+  const favoriteTracks = useMemo(
+    () => allTracks.filter((item) => favorites.has(item.id)),
+    [allTracks, favorites]
+  );
+
   const playTrack = useCallback((target: PlayerTrack, startTime = 0) => {
     trackRef.current = target;
     setIsSeeking(false);
@@ -174,6 +192,7 @@ export default function NollPlayer() {
   const handleSelectArtist = useCallback(
     (artistName: string | null) => {
       setSelectedArtist(artistName);
+      setSelectedFavorites(false);
 
       const source = allTracksRef.current;
       const filtered =
@@ -190,6 +209,7 @@ export default function NollPlayer() {
 
       queueRef.current = filtered;
       setQueue(filtered);
+      setActiveTab('queue');
 
       if (existingIndex >= 0) {
         indexRef.current = existingIndex;
@@ -199,6 +219,23 @@ export default function NollPlayer() {
       }
     },
     [playAt]
+  );
+
+  const handleSelectFavorite = useCallback(
+    (index: number) => {
+      const filtered = allTracksRef.current.filter((item) => favorites.has(item.id));
+      if (filtered.length === 0) return;
+
+      const bounded = Math.max(0, Math.min(index, filtered.length - 1));
+
+      setSelectedArtist(null);
+      setSelectedFavorites(true);
+      queueRef.current = filtered;
+      setQueue(filtered);
+      setActiveTab('queue');
+      playAt(bounded, filtered);
+    },
+    [favorites, playAt]
   );
 
   const handleOpen = useCallback(
@@ -226,6 +263,8 @@ export default function NollPlayer() {
       trackRef.current = next.track;
 
       setSelectedArtist(null);
+      setSelectedFavorites(false);
+      setActiveTab('queue');
       setAllTracks(nextQueue);
       setQueue(nextQueue);
       setQueueIndex(navIndex);
@@ -308,9 +347,9 @@ export default function NollPlayer() {
   }, [payload]);
 
   useEffect(() => {
-    if (!payload) return;
+    if (!payload || activeTab !== 'queue') return;
     activePlaylistItemRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [payload, queueIndex, queue]);
+  }, [payload, activeTab, queueIndex, queue]);
 
   const pickShuffleIndex = () => {
     const len = queueRef.current.length;
@@ -514,6 +553,10 @@ export default function NollPlayer() {
   };
 
   const isOpen = Boolean(payload && track);
+  const isFavorite = Boolean(track && favorites.has(track.id));
+  const handleToggleFavorite = () => {
+    if (track) toggleAudioFavorite(track.id);
+  };
   const hasMultipleTracks = isOpen && queue.length > 1;
   const displayTime = isSeeking ? scrubTime : currentTime;
   const progressPercent = (displayTime / (duration > 0 ? duration : 1)) * 100;
@@ -531,250 +574,214 @@ export default function NollPlayer() {
   return (
     <>
       {payload && track && (
-        <div className="fixed inset-0 z-100 flex animate-[player-overlay-in_220ms_ease-out] items-center justify-center bg-[#090a0f]">
-          {/* Blurred Cover Backdrop */}
+        <div className="fixed inset-0 z-100 flex animate-[player-overlay-in_220ms_ease-out] flex-col bg-backnav text-primary">
+          {/* Subtle YouTube Music–style ambient backdrop derived from cover art */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={track.thumbnailUrl || '/noll.jpg'}
             alt=""
-            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-3xl"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-[100px] dark:opacity-15"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-linear-to-b from-white/60 via-backnav/85 to-backnav dark:from-black/40"
           />
 
-          {/* Ambient Glow Orbs */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -top-32 -left-32 h-120 w-120 rounded-full bg-cyan-500/12 blur-[120px]"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-1/4 -right-32 h-128 w-lg rounded-full bg-indigo-600/15 blur-[140px]"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -bottom-32 left-1/3 h-112 w-md rounded-full bg-emerald-600/10 blur-[120px]"
-          />
-
-          {/* Shell Container */}
-          <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#0a0d12]/82 px-5 pt-5 pb-5 backdrop-blur-2xl sm:px-8 sm:pt-7 sm:pb-7 lg:px-0 lg:pt-0 lg:pb-0">
-            <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col lg:max-w-none">
-              {/* Mobile Top Bar (moved into bottom bar on desktop) */}
+          {/* Main Shell */}
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-5 pt-5 pb-4 sm:px-8 sm:pt-7 lg:px-14 lg:pt-8 lg:pb-6">
+            <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col lg:max-w-360">
+              {/* Mobile Top Bar */}
               <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center pb-4 lg:hidden">
                 <button
                   type="button"
                   onClick={handleClose}
                   aria-label="Close full screen player"
-                  className="flex h-10 w-10 items-center justify-center justify-self-start rounded-2xl border border-white/10 bg-white/5 text-white/80 transition-all hover:scale-[1.03] hover:bg-white/10 hover:text-white active:scale-95"
+                  className="flex h-10 w-10 items-center justify-center justify-self-start rounded-full text-primary/80 transition-colors hover:bg-card1/10 hover:text-primary active:scale-95"
                 >
-                  <ChevronLeft className="h-5 w-5" />
+                  <ChevronLeft className="h-6 w-6" />
                 </button>
 
-                <div className="flex items-center justify-self-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/8 px-3.5 py-1.5 backdrop-blur-md">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isEffectivelyPlaying
-                        ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.85)]'
-                        : 'bg-white/40'
-                    }`}
-                  />
-                  <span className="text-[10px] font-semibold tracking-[0.18em] text-white/80 uppercase">
-                    {isEffectivelyPlaying ? 'Now Playing' : 'Paused'}
-                  </span>
-                </div>
+                <span className="justify-self-center text-xs font-medium tracking-wider text-secondry/70 uppercase">
+                  {isEffectivelyPlaying ? 'Now Playing' : 'Paused'}
+                </span>
 
-                {downloadUrl ? (
+                <div className="flex items-center gap-0.5 justify-self-end">
                   <button
                     type="button"
-                    onClick={handleDownload}
-                    disabled={downloadStatus === 'downloading'}
-                    aria-label={`Download ${track.title || 'current track'}`}
-                    title={
-                      downloadStatus === 'downloading'
-                        ? 'Downloading…'
-                        : downloadStatus === 'done'
-                          ? 'Downloaded'
-                          : 'Download track'
+                    onClick={handleToggleFavorite}
+                    aria-label={
+                      isFavorite
+                        ? `Remove ${track.title || 'current track'} from favorites`
+                        : `Add ${track.title || 'current track'} to favorites`
                     }
-                    className="flex h-10 w-10 items-center justify-center justify-self-end gap-2 rounded-2xl border border-white/10 bg-white/5 text-white/80 transition-all hover:scale-[1.03] hover:bg-white/10 hover:text-white active:scale-95 disabled:cursor-wait disabled:opacity-60 sm:w-auto sm:px-4"
+                    aria-pressed={isFavorite}
+                    title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                    className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-card1/10 active:scale-95 ${
+                      isFavorite ? 'text-navlink' : 'text-secondry/70 hover:text-primary'
+                    }`}
                   >
-                    {downloadStatus === 'downloading' ? (
-                      <Loader2 className="h-5 w-5 shrink-0 animate-spin text-cyan-300" />
-                    ) : downloadStatus === 'done' ? (
-                      <Check className="h-5 w-5 shrink-0 text-emerald-400" />
-                    ) : (
-                      <Download className="h-5 w-5 shrink-0" />
-                    )}
-                    <span className="hidden text-xs font-semibold sm:inline">
-                      {downloadStatus === 'downloading'
-                        ? 'Downloading…'
-                        : downloadStatus === 'done'
-                          ? 'Downloaded'
-                          : 'Download'}
-                    </span>
+                    <Heart className={`h-5 w-5 ${isFavorite ? 'fill-current' : ''}`} />
                   </button>
-                ) : (
-                  <div aria-hidden className="h-10 w-10 justify-self-end" />
-                )}
+
+                  {downloadUrl ? (
+                    <button
+                      type="button"
+                      onClick={handleDownload}
+                      disabled={downloadStatus === 'downloading'}
+                      aria-label={`Download ${track.title || 'current track'}`}
+                      className="flex h-10 w-10 items-center justify-center rounded-full text-secondry/70 transition-colors hover:bg-card1/10 hover:text-primary active:scale-95 disabled:opacity-60"
+                    >
+                      {downloadStatus === 'downloading' ? (
+                        <Loader2 className="h-5 w-5 animate-spin text-navlink" />
+                      ) : downloadStatus === 'done' ? (
+                        <Check className="h-5 w-5 text-glow" />
+                      ) : (
+                        <Download className="h-5 w-5" />
+                      )}
+                    </button>
+                  ) : null}
+                </div>
               </header>
 
               {/* Mobile Artwork & Metadata (< lg) */}
               <div className="flex min-h-0 flex-1 flex-col justify-between lg:hidden">
                 <div className="my-auto flex flex-col items-center">
-                  <div className="relative aspect-square w-full max-w-75 overflow-hidden rounded-4xl border border-white/10 bg-[#111827] shadow-[0_24px_60px_rgba(0,0,0,0.55)] ring-1 ring-white/5 sm:max-w-82.5">
+                  <div className="relative aspect-square w-full max-w-82.5 overflow-hidden rounded-lg bg-mrow/40 shadow-2xl shadow-black/25 dark:shadow-black/70">
                     <Image
                       fill
                       unoptimized
                       src={track.thumbnailUrl || '/noll.jpg'}
                       alt={track.title}
-                      sizes="(min-width: 640px) 330px, 300px"
-                      className="object-cover transition-transform duration-700 hover:scale-[1.04]"
+                      sizes="330px"
+                      className="object-cover"
                     />
-                    <div className="absolute inset-0 bg-linear-to-t from-black/35 via-transparent to-transparent" />
                   </div>
 
                   <div className="mt-6 w-full text-center">
-                    <h2 className="truncate text-2xl font-black tracking-tight text-white sm:text-[1.75rem]">
+                    <h2 className="truncate text-2xl font-bold tracking-tight text-primary">
                       {track.title || 'Untitled Track'}
                     </h2>
-                    <p className="mt-1 truncate text-sm font-medium text-white/45">
+                    <p className="mt-1 truncate text-sm text-secondry/70">
                       {track.artist || 'Audio Track'}
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* Desktop Stage (lg+): 2-Column Artists Grid Left | Up Next Side-by-Side Right */}
-              <div className="mx-auto hidden min-h-0 w-full max-w-7xl flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-stretch gap-6 px-8 pt-7 pb-5 lg:grid">
-                {/* Left: 2-Column Artists Grid */}
-                <section className="flex min-h-0 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/2.5 backdrop-blur-xl">
-                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/8 px-6 py-4">
-                    <div className="flex items-center gap-2.5">
-                      <Mic2 className="h-4 w-4 text-cyan-300" />
-                      <h3 className="text-xs font-semibold tracking-[0.14em] text-white/80 uppercase">
-                        Artists
-                      </h3>
-                    </div>
-                    <span className="rounded-full bg-white/8 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-white/55">
-                      {artists.length}
-                    </span>
+              {/* Desktop YouTube Music Stage (lg+): Centered Artwork Left | Tabbed Queue & Artists Right */}
+              <div className="hidden min-h-0 flex-1 grid-cols-[minmax(0,1fr)_420px] items-center gap-12 lg:grid xl:grid-cols-[minmax(0,1fr)_460px] xl:gap-16">
+                {/* Left: Big Square Artwork & Metadata */}
+                <section className="flex min-h-0 flex-col items-center justify-center px-4">
+                  <div className="relative aspect-square w-full max-w-115 overflow-hidden rounded-lg bg-mrow/40 shadow-2xl shadow-black/30 xl:max-w-130 dark:shadow-black/80">
+                    <Image
+                      fill
+                      unoptimized
+                      src={track.thumbnailUrl || '/noll.jpg'}
+                      alt={track.title}
+                      sizes="(min-width: 1280px) 520px, 460px"
+                      className="object-cover transition-transform duration-700 hover:scale-[1.02]"
+                    />
                   </div>
 
-                  <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-2 gap-4 overflow-y-auto p-5 scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-                    {/* All Artists Card */}
-                    <button
-                      type="button"
-                      onClick={() => handleSelectArtist(null)}
-                      aria-current={selectedArtist === null ? 'true' : undefined}
-                      className={`group flex flex-col items-center rounded-3xl border p-4 text-center transition-all ${
-                        selectedArtist === null
-                          ? 'border-cyan-400/40 bg-cyan-500/12 shadow-[0_12px_30px_rgba(34,211,238,0.12)]'
-                          : 'border-white/8 bg-white/3 hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.07]'
-                      }`}
-                    >
-                      <div
-                        className={`flex aspect-square w-full max-w-32 items-center justify-center rounded-2xl border transition-colors ${
-                          selectedArtist === null
-                            ? 'border-cyan-400/35 bg-cyan-500/15 text-cyan-200'
-                            : 'border-white/10 bg-white/5 text-white/70 group-hover:text-white'
-                        }`}
-                      >
-                        <Mic2 className="h-10 w-10" />
-                      </div>
-
-                      <p
-                        className={`mt-3.5 w-full truncate text-sm font-bold ${
-                          selectedArtist === null
-                            ? 'text-cyan-200'
-                            : 'text-white/90 group-hover:text-white'
-                        }`}
-                      >
-                        All Artists
-                      </p>
-                      <span className="mt-1 rounded-full bg-white/8 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-white/55">
-                        {allTracks.length} {allTracks.length === 1 ? 'track' : 'tracks'}
-                      </span>
-                    </button>
-
-                    {/* Individual Artist Cards */}
-                    {artists.map((artist) => {
-                      const isSelected = selectedArtist === artist.name;
-                      return (
-                        <button
-                          key={artist.name}
-                          type="button"
-                          onClick={() => handleSelectArtist(artist.name)}
-                          aria-current={isSelected ? 'true' : undefined}
-                          className={`group flex flex-col items-center rounded-3xl border p-4 text-center transition-all ${
-                            isSelected
-                              ? 'border-cyan-400/40 bg-cyan-500/12 shadow-[0_12px_30px_rgba(34,211,238,0.12)]'
-                              : 'border-white/8 bg-white/3 hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.07]'
-                          }`}
-                        >
-                          <div className="relative aspect-square w-full max-w-32 overflow-hidden rounded-2xl border border-white/12 bg-white/5 shadow-lg">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={artist.profileUrl || '/noll.jpg'}
-                              alt={artist.name}
-                              loading="lazy"
-                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            />
-                          </div>
-
-                          <p
-                            className={`mt-3.5 w-full truncate text-sm font-bold ${
-                              isSelected
-                                ? 'text-cyan-200'
-                                : 'text-white/90 group-hover:text-white'
-                            }`}
-                          >
-                            {artist.name}
-                          </p>
-                          <span className="mt-1 rounded-full bg-white/8 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-white/55">
-                            {artist.count} {artist.count === 1 ? 'track' : 'tracks'}
-                          </span>
-                        </button>
-                      );
-                    })}
+                  <div className="mt-6 w-full max-w-130 text-center">
+                    <h2 className="truncate text-2xl font-bold tracking-tight text-primary">
+                      {track.title || 'Untitled Track'}
+                    </h2>
+                    <p className="mt-1 truncate text-sm font-medium text-secondry/70">
+                      {track.artist || 'Audio Track'}
+                    </p>
                   </div>
                 </section>
 
-                {/* Right: Up Next Queue Panel Side-by-Side */}
-                <aside className="flex min-h-0 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/2.5 backdrop-blur-xl">
-                  {/* Queue Header */}
-                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/8 px-5 py-4">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <ListMusic className="h-4 w-4 shrink-0 text-cyan-300" />
-                      <h3 className="truncate text-xs font-semibold tracking-[0.14em] text-white/80 uppercase">
-                        {selectedArtist ? `${selectedArtist} · Up Next` : 'Up Next'}
-                      </h3>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-white/8 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-white/55">
-                      {queue.length} {queue.length === 1 ? 'track' : 'tracks'}
-                    </span>
+                {/* Right: YouTube Music Side Panel (Tabs: UP NEXT / ARTISTS / LOVED) */}
+                <aside className="flex h-full max-h-[calc(100vh-140px)] min-h-0 flex-col">
+                  {/* Underline Tabs */}
+                  <div className="flex shrink-0 items-center border-b border-card1/10">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('queue')}
+                      className={`relative flex-1 py-3.5 text-center text-xs font-semibold tracking-[0.08em] uppercase transition-colors ${
+                        activeTab === 'queue'
+                          ? 'text-navlink'
+                          : 'text-secondry/65 hover:text-primary'
+                      }`}
+                    >
+                      Up next
+                      {activeTab === 'queue' && (
+                        <span className="absolute right-0 bottom-0 left-0 h-0.5 bg-navlink" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('artists')}
+                      className={`relative flex-1 py-3.5 text-center text-xs font-semibold tracking-[0.08em] uppercase transition-colors ${
+                        activeTab === 'artists'
+                          ? 'text-navlink'
+                          : 'text-secondry/65 hover:text-primary'
+                      }`}
+                    >
+                      Artists
+                      {activeTab === 'artists' && (
+                        <span className="absolute right-0 bottom-0 left-0 h-0.5 bg-navlink" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('favorites')}
+                      className={`relative flex-1 py-3.5 text-center text-xs font-semibold tracking-[0.08em] uppercase transition-colors ${
+                        activeTab === 'favorites'
+                          ? 'text-navlink'
+                          : 'text-secondry/65 hover:text-primary'
+                      }`}
+                    >
+                      Loved
+                      {activeTab === 'favorites' && (
+                        <span className="absolute right-0 bottom-0 left-0 h-0.5 bg-navlink" />
+                      )}
+                    </button>
                   </div>
 
-                  {/* Queue Rows */}
-                  <div className="min-h-0 flex-1 divide-y divide-white/4 overflow-y-auto px-2 py-1 scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-                    {queue.map((item, index) => {
-                      const isActiveTrack = index === queueIndex;
-                      return (
-                        <button
-                          key={`${item.id}-${index}`}
-                          ref={isActiveTrack ? activePlaylistItemRef : undefined}
-                          type="button"
-                          onClick={() => playAt(index)}
-                          aria-current={isActiveTrack ? 'true' : undefined}
-                          className={`group grid w-full grid-cols-[2rem_minmax(0,1.25fr)_minmax(0,0.85fr)_2.5rem] items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all ${
-                            isActiveTrack
-                              ? 'bg-cyan-500/12 text-cyan-200'
-                              : 'text-white/80 hover:bg-white/5'
-                          }`}
-                        >
-                          <span className="text-xs font-medium tabular-nums text-white/40 group-hover:text-white/75">
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
+                  {/* Queue Header Context */}
+                  {activeTab === 'queue' && (
+                    <div className="flex shrink-0 items-center justify-between py-3.5 text-xs">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium tracking-wider text-secondry/60 uppercase">
+                          Playing from
+                        </p>
+                        <p className="truncate text-sm font-semibold text-primary">
+                          {selectedArtist
+                            ? selectedArtist
+                            : selectedFavorites
+                              ? 'Loved Tracks'
+                              : 'All Tracks'}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-card1/8 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-secondry">
+                        {queue.length} {queue.length === 1 ? 'track' : 'tracks'}
+                      </span>
+                    </div>
+                  )}
 
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-white/5">
+                  {/* Tab Content */}
+                  {activeTab === 'queue' ? (
+                    <div className="min-h-0 flex-1 overflow-y-auto pr-1 scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                      {queue.map((item, index) => {
+                        const isActiveTrack = index === queueIndex;
+                        return (
+                          <button
+                            key={`${item.id}-${index}`}
+                            ref={isActiveTrack ? activePlaylistItemRef : undefined}
+                            type="button"
+                            onClick={() => playAt(index)}
+                            aria-current={isActiveTrack ? 'true' : undefined}
+                            className={`group flex w-full items-center gap-3 border-b border-card1/8 px-2 py-2.5 text-left transition-colors ${
+                              isActiveTrack
+                                ? 'bg-navlink/10 text-primary'
+                                : 'text-Eltext1 hover:bg-card1/5'
+                            }`}
+                          >
+                            {/* Square Thumbnail with Hover Play Overlay */}
+                            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-mrow/40">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={item.thumbnailUrl || '/noll.jpg'}
@@ -782,417 +789,598 @@ export default function NollPlayer() {
                                 loading="lazy"
                                 className="h-full w-full object-cover"
                               />
+                              <div
+                                className={`absolute inset-0 flex items-center justify-center bg-black/55 transition-opacity ${
+                                  isActiveTrack
+                                    ? 'opacity-100'
+                                    : 'opacity-0 group-hover:opacity-100'
+                                }`}
+                              >
+                                {isActiveTrack && isEffectivelyPlaying ? (
+                                  <span
+                                    className="flex h-3.5 items-end gap-0.5 text-white"
+                                    aria-label="Playing"
+                                  >
+                                    <span className="h-2 w-0.5 animate-pulse rounded-full bg-current" />
+                                    <span className="h-3.5 w-0.5 animate-pulse rounded-full bg-current [animation-delay:150ms]" />
+                                    <span className="h-2.5 w-0.5 animate-pulse rounded-full bg-current [animation-delay:300ms]" />
+                                  </span>
+                                ) : (
+                                  <Play className="h-4 w-4 fill-white text-white" />
+                                )}
+                              </div>
                             </div>
-                            <span
-                              className={`truncate text-sm font-semibold ${
-                                isActiveTrack ? 'text-cyan-200' : 'text-white/90 group-hover:text-white'
-                              }`}
-                            >
-                              {item.title || 'Untitled Track'}
+
+                            {/* Title & Artist Stacked */}
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`truncate text-sm font-medium ${
+                                  isActiveTrack ? 'text-primary' : 'text-Eltext1'
+                                }`}
+                              >
+                                {item.title || 'Untitled Track'}
+                              </p>
+                              <p className="truncate text-xs text-secondry/65">
+                                {item.artist || 'Audio Track'}
+                              </p>
+                            </div>
+
+                            {/* Active Paused Badge / Index */}
+                            <div className="shrink-0 pl-2">
+                              {isActiveTrack && !isEffectivelyPlaying ? (
+                                <span className="text-[11px] font-medium text-secondry/70">
+                                  Paused
+                                </span>
+                              ) : (
+                                <span className="text-xs tabular-nums text-secondry/45 group-hover:text-primary">
+                                  {String(index + 1).padStart(2, '0')}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : activeTab === 'artists' ? (
+                    <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pt-3 pr-1 scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                      {/* All Artists Option */}
+                      <button
+                        type="button"
+                        onClick={() => handleSelectArtist(null)}
+                        aria-current={selectedArtist === null ? 'true' : undefined}
+                        className={`flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left transition-colors ${
+                          selectedArtist === null
+                            ? 'bg-navlink/10 text-primary'
+                            : 'text-Eltext1 hover:bg-card1/5'
+                        }`}
+                      >
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-glow/10 text-glow">
+                          <Mic2 className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-primary">All Artists</p>
+                          <p className="text-xs text-secondry/65">
+                            {allTracks.length} {allTracks.length === 1 ? 'track' : 'tracks'}
+                          </p>
+                        </div>
+                      </button>
+
+                      {/* Individual Artists */}
+                      {artists.map((artist) => {
+                        const isSelected = selectedArtist === artist.name;
+                        return (
+                          <button
+                            key={artist.name}
+                            type="button"
+                            onClick={() => handleSelectArtist(artist.name)}
+                            aria-current={isSelected ? 'true' : undefined}
+                            className={`flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left transition-colors ${
+                              isSelected
+                                ? 'bg-navlink/10 text-primary'
+                                : 'text-Eltext1 hover:bg-card1/5'
+                            }`}
+                          >
+                            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-mrow/40">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={artist.profileUrl || '/noll.jpg'}
+                                alt={artist.name}
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium text-primary">
+                                {artist.name}
+                              </p>
+                              <p className="text-xs text-secondry/65">
+                                {artist.count} {artist.count === 1 ? 'track' : 'tracks'}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex min-h-0 flex-1 flex-col">
+                      {favoriteTracks.length === 0 ? (
+                        <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
+                          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-navlink/10 text-navlink">
+                            <Heart className="h-6 w-6" />
+                          </div>
+                          <p className="mt-4 text-sm font-semibold text-primary">
+                            No loved tracks yet
+                          </p>
+                          <p className="mt-1.5 max-w-60 text-xs leading-relaxed text-secondry/60">
+                            Tap the heart on any track to keep it here for quick access.
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex shrink-0 items-center justify-between py-3.5 text-xs">
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-medium tracking-wider text-secondry/60 uppercase">
+                                Your collection
+                              </p>
+                              <p className="truncate text-sm font-semibold text-primary">
+                                Loved Tracks
+                              </p>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-card1/8 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-secondry">
+                              {favoriteTracks.length}{' '}
+                              {favoriteTracks.length === 1 ? 'track' : 'tracks'}
                             </span>
                           </div>
 
-                          <span className="truncate text-xs text-white/45 group-hover:text-white/65">
-                            {item.artist || 'Audio Track'}
-                          </span>
+                          <div className="min-h-0 flex-1 overflow-y-auto pr-1 scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                            {favoriteTracks.map((item, index) => {
+                              const isActiveTrack = Boolean(
+                                track && (item.id === track.id || item.src === track.src)
+                              );
+                              return (
+                                <div
+                                  key={`${item.id}-${index}`}
+                                  className={`group flex w-full items-center gap-1 border-b border-card1/8 pr-1 transition-colors ${
+                                    isActiveTrack
+                                      ? 'bg-navlink/10 text-primary'
+                                      : 'text-Eltext1 hover:bg-card1/5'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSelectFavorite(index)}
+                                    aria-current={isActiveTrack ? 'true' : undefined}
+                                    className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left"
+                                  >
+                                    <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-mrow/40">
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={item.thumbnailUrl || '/noll.jpg'}
+                                        alt=""
+                                        loading="lazy"
+                                        className="h-full w-full object-cover"
+                                      />
+                                      <div
+                                        className={`absolute inset-0 flex items-center justify-center bg-black/55 transition-opacity ${
+                                          isActiveTrack
+                                            ? 'opacity-100'
+                                            : 'opacity-0 group-hover:opacity-100'
+                                        }`}
+                                      >
+                                        {isActiveTrack && isEffectivelyPlaying ? (
+                                          <span
+                                            className="flex h-3.5 items-end gap-0.5 text-white"
+                                            aria-label="Playing"
+                                          >
+                                            <span className="h-2 w-0.5 animate-pulse rounded-full bg-current" />
+                                            <span className="h-3.5 w-0.5 animate-pulse rounded-full bg-current [animation-delay:150ms]" />
+                                            <span className="h-2.5 w-0.5 animate-pulse rounded-full bg-current [animation-delay:300ms]" />
+                                          </span>
+                                        ) : (
+                                          <Play className="h-4 w-4 fill-white text-white" />
+                                        )}
+                                      </div>
+                                    </div>
 
-                          <div className="flex justify-end">
-                            {isActiveTrack && isEffectivelyPlaying ? (
-                              <span
-                                className="flex h-4 items-end gap-0.5 text-cyan-300"
-                                aria-label="Playing"
-                              >
-                                <span className="h-2 w-0.5 animate-pulse rounded-full bg-current" />
-                                <span className="h-4 w-0.5 animate-pulse rounded-full bg-current [animation-delay:150ms]" />
-                                <span className="h-3 w-0.5 animate-pulse rounded-full bg-current [animation-delay:300ms]" />
-                              </span>
-                            ) : isActiveTrack ? (
-                              <span className="rounded-full bg-cyan-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-200">
-                                Paused
-                              </span>
-                            ) : (
-                              <Play className="h-3.5 w-3.5 text-white/0 transition-colors group-hover:text-white/60" />
-                            )}
+                                    <div className="min-w-0 flex-1">
+                                      <p
+                                        className={`truncate text-sm font-medium ${
+                                          isActiveTrack ? 'text-primary' : 'text-Eltext1'
+                                        }`}
+                                      >
+                                        {item.title || 'Untitled Track'}
+                                      </p>
+                                      <p className="truncate text-xs text-secondry/65">
+                                        {item.artist || 'Audio Track'}
+                                      </p>
+                                    </div>
+
+                                    {isActiveTrack && !isEffectivelyPlaying ? (
+                                      <span className="shrink-0 pl-2 text-[11px] font-medium text-secondry/70">
+                                        Paused
+                                      </span>
+                                    ) : (
+                                      <span className="shrink-0 pr-1 text-xs tabular-nums text-secondry/45 group-hover:text-primary">
+                                        {String(index + 1).padStart(2, '0')}
+                                      </span>
+                                    )}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleAudioFavorite(item.id)}
+                                    aria-label={`Remove ${item.title || 'track'} from loved tracks`}
+                                    title="Remove from loved tracks"
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-navlink transition-colors hover:bg-navlink/10 hover:brightness-110 active:scale-90"
+                                  >
+                                    <Heart className="h-4 w-4 fill-current" />
+                                  </button>
+                                </div>
+                              );
+                            })}
                           </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </aside>
               </div>
+            </div>
+          </div>
 
-              {/* Bottom Bar: Preserved Full-Bleed Start-to-End Dock on Desktop + Mobile Controls */}
-              <div className="mt-4 w-full shrink-0 lg:mt-0 lg:border-t lg:border-white/10 lg:bg-[#080b10]/95 lg:backdrop-blur-2xl">
-                {/* Desktop Full-Width Progress Bar (Start to End) */}
-                <div className="hidden w-full flex-col lg:flex">
-                  <div className="relative flex w-full items-center">
-                    <input
-                      type="range"
-                      min={0}
-                      max={duration > 0 ? duration : 0}
-                      step={0.1}
-                      value={
-                        isSeeking
-                          ? scrubTime
-                          : Math.min(currentTime, duration > 0 ? duration : 0)
-                      }
-                      onChange={(e) => {
-                        setScrubTime(Number(e.target.value));
-                        setIsSeeking(true);
-                      }}
-                      onPointerDown={() => setIsSeeking(true)}
-                      onPointerUp={(e) => commitSeek(Number(e.currentTarget.value))}
-                      onPointerCancel={(e) => commitSeek(Number(e.currentTarget.value))}
-                      onKeyUp={(e) => {
-                        if (e.currentTarget.value !== '' && e.key !== 'Tab') {
-                          commitSeek(Number(e.currentTarget.value));
-                        }
-                      }}
-                      aria-label="Seek track position"
-                      style={{
-                        background: `linear-gradient(to right, rgb(34 211 238) ${progressPercent}%, rgba(255, 255, 255, 0.12) ${progressPercent}%)`,
-                      }}
-                      className="h-1.5 w-full cursor-pointer appearance-none bg-transparent transition-all hover:h-2 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-cyan-300 [&::-webkit-slider-thumb]:shadow-[0_0_10px_rgba(34,211,238,0.85)]"
+          {/* Bottom Bar: Preserved Full-Bleed Start-to-End Dock on Desktop + Mobile Controls */}
+          <div className="relative z-10 w-full shrink-0 border-t border-card1/10 bg-cardcl/85 px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-2xl sm:px-8 lg:px-0 lg:pt-0 lg:pb-0">
+            {/* Desktop Full-Width Progress Bar (Start to End) */}
+            <div className="hidden w-full flex-col lg:flex">
+              <div className="relative flex w-full items-center">
+                <input
+                  type="range"
+                  min={0}
+                  max={duration > 0 ? duration : 0}
+                  step={0.1}
+                  value={
+                    isSeeking
+                      ? scrubTime
+                      : Math.min(currentTime, duration > 0 ? duration : 0)
+                  }
+                  onChange={(e) => {
+                    setScrubTime(Number(e.target.value));
+                    setIsSeeking(true);
+                  }}
+                  onPointerDown={() => setIsSeeking(true)}
+                  onPointerUp={(e) => commitSeek(Number(e.currentTarget.value))}
+                  onPointerCancel={(e) => commitSeek(Number(e.currentTarget.value))}
+                  onKeyUp={(e) => {
+                    if (e.currentTarget.value !== '' && e.key !== 'Tab') {
+                      commitSeek(Number(e.currentTarget.value));
+                    }
+                  }}
+                  aria-label="Seek track position"
+                  style={{
+                    background: `linear-gradient(to right, var(--color-navlink) ${progressPercent}%, color-mix(in srgb, var(--color-primary) 14%, transparent) ${progressPercent}%)`,
+                  }}
+                  className="h-1.5 w-full cursor-pointer appearance-none bg-transparent transition-all hover:h-2 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-navlink [&::-webkit-slider-thumb]:shadow-[0_0_10px_var(--color-navlink)] [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-navlink"
+                />
+              </div>
+
+              {/* Desktop Dock Controls Row */}
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-8 py-3.5">
+                {/* Left: Mini Track Info */}
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-card1/10 bg-card1/5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={track.thumbnailUrl || '/noll.jpg'}
+                      alt=""
+                      className="h-full w-full object-cover"
                     />
                   </div>
 
-                  {/* Desktop Dock Controls Row */}
-                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-8 py-3.5">
-                    {/* Left: Mini Track Info */}
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={track.thumbnailUrl || '/noll.jpg'}
-                          alt=""
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-primary">
+                      {track.title || 'Untitled Track'}
+                    </p>
+                    <p className="truncate text-xs text-secondry/65">
+                      {track.artist || 'Audio Track'}
+                    </p>
+                  </div>
 
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-white">
-                          {track.title || 'Untitled Track'}
-                        </p>
-                        <p className="truncate text-xs text-white/45">
-                          {track.artist || 'Audio Track'}
-                        </p>
-                      </div>
-                    </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleFavorite}
+                    aria-label={
+                      isFavorite
+                        ? `Remove ${track.title || 'current track'} from favorites`
+                        : `Add ${track.title || 'current track'} to favorites`
+                    }
+                    aria-pressed={isFavorite}
+                    title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-card1/10 ${
+                      isFavorite ? 'text-navlink' : 'text-secondry/65 hover:text-primary'
+                    }`}
+                  >
+                    <Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+                  </button>
+                </div>
 
-                    {/* Center: Transport Controls */}
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={handleToggleShuffle}
-                        aria-label="Toggle shuffle"
-                        aria-pressed={isShuffle}
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
-                          isShuffle
-                            ? 'bg-cyan-500/15 text-cyan-300'
-                            : 'text-white/50 hover:bg-white/5 hover:text-white'
-                        }`}
-                      >
-                        <Shuffle className="h-4 w-4" />
-                      </button>
+                {/* Center: Transport Controls */}
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleToggleShuffle}
+                    aria-label="Toggle shuffle"
+                    aria-pressed={isShuffle}
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+                      isShuffle
+                        ? 'bg-navlink/10 text-navlink'
+                        : 'text-secondry/65 hover:bg-card1/5 hover:text-primary'
+                    }`}
+                  >
+                    <Shuffle className="h-4 w-4" />
+                  </button>
 
-                      <button
-                        type="button"
-                        onClick={handlePrev}
-                        disabled={!hasMultipleTracks && currentTime <= 3}
-                        aria-label="Previous track"
-                        className="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 transition-colors hover:bg-white/8 hover:text-white disabled:opacity-35"
-                      >
-                        <SkipBack className="h-5 w-5" />
-                      </button>
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    disabled={!hasMultipleTracks && currentTime <= 3}
+                    aria-label="Previous track"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl text-primary/80 transition-colors hover:bg-card1/10 hover:text-primary disabled:opacity-35"
+                  >
+                    <SkipBack className="h-5 w-5" />
+                  </button>
 
-                      <button
-                        type="button"
-                        onClick={handleTogglePlay}
-                        aria-label={isEffectivelyPlaying ? 'Pause' : 'Play'}
-                        className="flex h-12 w-12 items-center justify-center rounded-full bg-cyan-400 text-[#071018] shadow-[0_0_24px_rgba(34,211,238,0.45)] transition-transform hover:scale-105 active:scale-95"
-                      >
-                        {isEffectivelyPlaying ? (
-                          <Pause className="h-5 w-5 fill-current" />
-                        ) : (
-                          <Play className="ml-0.5 h-5 w-5 fill-current" />
-                        )}
-                      </button>
+                  <button
+                    type="button"
+                    onClick={handleTogglePlay}
+                    aria-label={isEffectivelyPlaying ? 'Pause' : 'Play'}
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-navlink text-white shadow-lg shadow-navlink/40 transition-all hover:scale-105 hover:brightness-105 active:scale-95 dark:text-backnav"
+                  >
+                    {isEffectivelyPlaying ? (
+                      <Pause className="h-5 w-5 fill-current" />
+                    ) : (
+                      <Play className="ml-0.5 h-5 w-5 fill-current" />
+                    )}
+                  </button>
 
-                      <button
-                        type="button"
-                        onClick={handleNext}
-                        disabled={!hasMultipleTracks && repeatMode !== 'all'}
-                        aria-label="Next track"
-                        className="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 transition-colors hover:bg-white/8 hover:text-white disabled:opacity-35"
-                      >
-                        <SkipForward className="h-5 w-5" />
-                      </button>
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    disabled={!hasMultipleTracks && repeatMode !== 'all'}
+                    aria-label="Next track"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl text-primary/80 transition-colors hover:bg-card1/10 hover:text-primary disabled:opacity-35"
+                  >
+                    <SkipForward className="h-5 w-5" />
+                  </button>
 
-                      <button
-                        type="button"
-                        onClick={handleStop}
-                        aria-label="Stop"
-                        title="Stop"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl text-white/60 transition-colors hover:bg-white/5 hover:text-white"
-                      >
-                        <Square className="h-3.5 w-3.5 fill-current" />
-                      </button>
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    aria-label="Stop"
+                    title="Stop"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl text-secondry/65 transition-colors hover:bg-card1/5 hover:text-primary"
+                  >
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                  </button>
 
-                      <button
-                        type="button"
-                        onClick={handleToggleRepeat}
-                        aria-label={`Repeat mode: ${repeatMode}`}
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
-                          repeatMode !== 'off'
-                            ? 'bg-cyan-500/15 text-cyan-300'
-                            : 'text-white/50 hover:bg-white/5 hover:text-white'
-                        }`}
-                      >
-                        {repeatMode === 'one' ? (
-                          <Repeat1 className="h-4 w-4" />
-                        ) : (
-                          <Repeat className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleRepeat}
+                    aria-label={`Repeat mode: ${repeatMode}`}
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+                      repeatMode !== 'off'
+                        ? 'bg-navlink/10 text-navlink'
+                        : 'text-secondry/65 hover:bg-card1/5 hover:text-primary'
+                    }`}
+                  >
+                    {repeatMode === 'one' ? (
+                      <Repeat1 className="h-4 w-4" />
+                    ) : (
+                      <Repeat className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
 
-                    {/* Right: Volume + Back + Time Readout + Download */}
-                    <div className="flex items-center justify-end gap-2 xl:gap-4">
-                      <span className="hidden text-xs font-medium tabular-nums text-white/55 xl:inline">
-                        {formatTime(displayTime)} / {formatTime(duration)}
+                {/* Right: Volume + Back + Time Readout + Download */}
+                <div className="flex items-center justify-end gap-2 xl:gap-4">
+                  <span className="hidden text-xs font-medium tabular-nums text-secondry/65 xl:inline">
+                    {formatTime(displayTime)} / {formatTime(duration)}
+                  </span>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleToggleMute}
+                      aria-label={isMuted ? 'Unmute' : 'Mute'}
+                      aria-pressed={isMuted}
+                      title={isMuted ? 'Unmute' : 'Mute'}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-card1/10 ${
+                        isMuted ? 'text-navlink' : 'text-secondry/70 hover:text-primary'
+                      }`}
+                    >
+                      {isMuted ? (
+                        <VolumeX className="h-4 w-4" />
+                      ) : effectiveVolume < 0.5 ? (
+                        <Volume1 className="h-4 w-4" />
+                      ) : (
+                        <Volume2 className="h-4 w-4" />
+                      )}
+                    </button>
+
+                    <input
+                      ref={volumeSliderRef}
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={effectiveVolume}
+                      onChange={(event) => handleVolumeChange(Number(event.target.value))}
+                      aria-label="Volume"
+                      title={`Volume ${volumePercent}%`}
+                      style={{
+                        background: `linear-gradient(to right, var(--color-navlink) ${volumePercent}%, color-mix(in srgb, var(--color-primary) 14%, transparent) ${volumePercent}%)`,
+                      }}
+                      className="h-1.5 w-16 cursor-pointer appearance-none rounded-full transition-all xl:w-24 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-navlink [&::-webkit-slider-thumb]:shadow-[0_0_8px_var(--color-navlink)] [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-navlink"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    aria-label="Close full screen player"
+                    className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-card1/10 bg-card1/5 px-3 text-xs font-semibold text-primary/80 transition-all hover:bg-card1/10 hover:text-primary active:scale-95"
+                  >
+                    <ChevronLeft className="h-4 w-4 shrink-0" />
+                    <span>Back</span>
+                  </button>
+
+                  {downloadUrl && (
+                    <button
+                      type="button"
+                      onClick={handleDownload}
+                      disabled={downloadStatus === 'downloading'}
+                      aria-label={`Download ${track.title || 'current track'}`}
+                      className="flex h-9 items-center gap-2 rounded-xl border border-card1/10 bg-card1/5 px-3 text-xs font-semibold text-primary/85 transition-all hover:bg-card1/10 hover:text-primary active:scale-95 disabled:cursor-wait disabled:opacity-60 xl:h-10 xl:rounded-2xl xl:px-4"
+                    >
+                      {downloadStatus === 'downloading' ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-navlink" />
+                      ) : downloadStatus === 'done' ? (
+                        <Check className="h-4 w-4 text-glow" />
+                      ) : (
+                        <Download className="h-4 w-4" />
+                      )}
+                      <span>
+                        {downloadStatus === 'downloading'
+                          ? 'Downloading…'
+                          : downloadStatus === 'done'
+                            ? 'Downloaded'
+                            : 'Download'}
                       </span>
-
-                      <div className="group/volume relative">
-                        <button
-                          type="button"
-                          onClick={handleToggleMute}
-                          aria-label={isMuted ? 'Unmute' : 'Mute'}
-                          aria-pressed={isMuted}
-                          title={isMuted ? 'Unmute' : 'Mute'}
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors group-hover/volume:bg-white/8 group-hover/volume:text-white ${
-                            isMuted ? 'text-cyan-300' : 'text-white/70 hover:text-white'
-                          }`}
-                        >
-                          {isMuted ? (
-                            <VolumeX className="h-4 w-4" />
-                          ) : effectiveVolume < 0.5 ? (
-                            <Volume1 className="h-4 w-4" />
-                          ) : (
-                            <Volume2 className="h-4 w-4" />
-                          )}
-                        </button>
-
-                        {/* Spotify-style floating volume window (does not shift the dock) */}
-                        <div className="invisible absolute right-0 bottom-full z-30 translate-y-1.5 pb-3 opacity-0 transition-all duration-150 ease-out group-hover/volume:visible group-hover/volume:translate-y-0 group-hover/volume:opacity-100 group-focus-within/volume:visible group-focus-within/volume:translate-y-0 group-focus-within/volume:opacity-100">
-                          <div className="flex w-60 flex-col gap-3 rounded-2xl border border-white/10 bg-[#0d1117]/95 p-4 shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-semibold tracking-[0.18em] text-white/50 uppercase">
-                                Volume
-                              </span>
-                              <span
-                                aria-live="polite"
-                                className="rounded-full bg-white/8 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white/75"
-                              >
-                                {volumePercent}%
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-3">
-                              <button
-                                type="button"
-                                onClick={handleToggleMute}
-                                aria-label={isMuted ? 'Unmute' : 'Mute'}
-                                aria-pressed={isMuted}
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/8 hover:text-white"
-                              >
-                                {isMuted ? (
-                                  <VolumeX className="h-4 w-4" />
-                                ) : effectiveVolume < 0.5 ? (
-                                  <Volume1 className="h-4 w-4" />
-                                ) : (
-                                  <Volume2 className="h-4 w-4" />
-                                )}
-                              </button>
-
-                              <input
-                                ref={volumeSliderRef}
-                                type="range"
-                                min={0}
-                                max={1}
-                                step={0.01}
-                                value={effectiveVolume}
-                                onChange={(event) => handleVolumeChange(Number(event.target.value))}
-                                aria-label="Volume"
-                                style={{
-                                  background: `linear-gradient(to right, rgb(34 211 238) ${volumePercent}%, rgba(255, 255, 255, 0.12) ${volumePercent}%)`,
-                                }}
-                                className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full transition-all [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-cyan-300 [&::-webkit-slider-thumb]:shadow-[0_0_8px_rgba(34,211,238,0.75)] [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-cyan-300"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={handleClose}
-                        aria-label="Close full screen player"
-                        className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-semibold text-white/80 transition-all hover:bg-white/10 hover:text-white active:scale-95"
-                      >
-                        <ChevronLeft className="h-4 w-4 shrink-0" />
-                        <span>Back</span>
-                      </button>
-
-                      {downloadUrl && (
-                        <button
-                          type="button"
-                          onClick={handleDownload}
-                          disabled={downloadStatus === 'downloading'}
-                          aria-label={`Download ${track.title || 'current track'}`}
-                          className="flex h-9 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-semibold text-white/85 transition-all hover:bg-white/10 hover:text-white active:scale-95 disabled:cursor-wait disabled:opacity-60 xl:h-10 xl:rounded-2xl xl:px-4"
-                        >
-                          {downloadStatus === 'downloading' ? (
-                            <Loader2 className="h-4 w-4 animate-spin text-cyan-300" />
-                          ) : downloadStatus === 'done' ? (
-                            <Check className="h-4 w-4 text-emerald-400" />
-                          ) : (
-                            <Download className="h-4 w-4" />
-                          )}
-                          <span>
-                            {downloadStatus === 'downloading'
-                              ? 'Downloading…'
-                              : downloadStatus === 'done'
-                                ? 'Downloaded'
-                                : 'Download'}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                    </button>
+                  )}
                 </div>
+              </div>
+            </div>
 
-                {/* Mobile Scrubber & Transport Controls (< lg) */}
-                <div className="flex flex-col gap-4 lg:hidden">
-                  <div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={duration > 0 ? duration : 0}
-                      step={0.1}
-                      value={
-                        isSeeking
-                          ? scrubTime
-                          : Math.min(currentTime, duration > 0 ? duration : 0)
-                      }
-                      onChange={(e) => {
-                        setScrubTime(Number(e.target.value));
-                        setIsSeeking(true);
-                      }}
-                      onPointerDown={() => setIsSeeking(true)}
-                      onPointerUp={(e) => commitSeek(Number(e.currentTarget.value))}
-                      onPointerCancel={(e) => commitSeek(Number(e.currentTarget.value))}
-                      aria-label="Seek track position"
-                      style={{
-                        background: `linear-gradient(to right, rgb(34 211 238) ${progressPercent}%, rgba(255, 255, 255, 0.14) ${progressPercent}%)`,
-                      }}
-                      className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-transparent [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-cyan-300"
-                    />
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] font-medium tabular-nums text-white/45">
-                      <div className="flex items-center gap-2">
-                        <span>{formatTime(displayTime)}</span>
-                        <button
-                          type="button"
-                          onClick={handleToggleMute}
-                          aria-label={isMuted ? 'Unmute' : 'Mute'}
-                          aria-pressed={isMuted}
-                          title={isMuted ? 'Unmute' : 'Mute'}
-                          className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors active:scale-90 ${
-                            isMuted ? 'text-cyan-300' : 'text-white/60 hover:text-white'
-                          }`}
-                        >
-                          {isMuted ? (
-                            <VolumeX className="h-3.5 w-3.5" />
-                          ) : effectiveVolume < 0.5 ? (
-                            <Volume1 className="h-3.5 w-3.5" />
-                          ) : (
-                            <Volume2 className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleStop}
-                          aria-label="Stop"
-                          title="Stop"
-                          className="flex h-6 w-6 items-center justify-center rounded-lg text-white/60 transition-colors hover:text-white active:scale-90"
-                        >
-                          <Square className="h-3 w-3 fill-current" />
-                        </button>
-                        <span>{formatTime(duration)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between px-2">
+            {/* Mobile Scrubber & Transport Controls (< lg) */}
+            <div className="mx-auto flex w-full max-w-md flex-col gap-4 lg:hidden">
+              <div>
+                <input
+                  type="range"
+                  min={0}
+                  max={duration > 0 ? duration : 0}
+                  step={0.1}
+                  value={
+                    isSeeking
+                      ? scrubTime
+                      : Math.min(currentTime, duration > 0 ? duration : 0)
+                  }
+                  onChange={(e) => {
+                    setScrubTime(Number(e.target.value));
+                    setIsSeeking(true);
+                  }}
+                  onPointerDown={() => setIsSeeking(true)}
+                  onPointerUp={(e) => commitSeek(Number(e.currentTarget.value))}
+                  onPointerCancel={(e) => commitSeek(Number(e.currentTarget.value))}
+                  aria-label="Seek track position"
+                  style={{
+                    background: `linear-gradient(to right, var(--color-navlink) ${progressPercent}%, color-mix(in srgb, var(--color-primary) 14%, transparent) ${progressPercent}%)`,
+                  }}
+                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-transparent [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-navlink [&::-webkit-slider-thumb]:shadow-[0_0_10px_var(--color-navlink)] [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-navlink"
+                />
+                <div className="mt-1.5 flex items-center justify-between text-[11px] font-medium tabular-nums text-secondry/65">
+                  <div className="flex items-center gap-2">
+                    <span>{formatTime(displayTime)}</span>
                     <button
                       type="button"
-                      onClick={handleToggleShuffle}
-                      aria-label="Toggle shuffle"
-                      className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                        isShuffle ? 'text-cyan-300' : 'text-white/50'
+                      onClick={handleToggleMute}
+                      aria-label={isMuted ? 'Unmute' : 'Mute'}
+                      aria-pressed={isMuted}
+                      title={isMuted ? 'Unmute' : 'Mute'}
+                      className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors active:scale-90 ${
+                        isMuted ? 'text-navlink' : 'text-secondry/65 hover:text-primary'
                       }`}
                     >
-                      <Shuffle className="h-4 w-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handlePrev}
-                      aria-label="Previous track"
-                      className="flex h-11 w-11 items-center justify-center rounded-2xl text-white/85 active:scale-95"
-                    >
-                      <SkipBack className="h-6 w-6" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleTogglePlay}
-                      aria-label={isEffectivelyPlaying ? 'Pause' : 'Play'}
-                      className="flex h-14 w-14 items-center justify-center rounded-full bg-cyan-400 text-[#071018] shadow-[0_0_28px_rgba(34,211,238,0.45)] active:scale-95"
-                    >
-                      {isEffectivelyPlaying ? (
-                        <Pause className="h-6 w-6 fill-current" />
+                      {isMuted ? (
+                        <VolumeX className="h-3.5 w-3.5" />
+                      ) : effectiveVolume < 0.5 ? (
+                        <Volume1 className="h-3.5 w-3.5" />
                       ) : (
-                        <Play className="ml-0.5 h-6 w-6 fill-current" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleNext}
-                      aria-label="Next track"
-                      className="flex h-11 w-11 items-center justify-center rounded-2xl text-white/85 active:scale-95"
-                    >
-                      <SkipForward className="h-6 w-6" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleToggleRepeat}
-                      aria-label={`Repeat mode: ${repeatMode}`}
-                      className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                        repeatMode !== 'off' ? 'text-cyan-300' : 'text-white/50'
-                      }`}
-                    >
-                      {repeatMode === 'one' ? (
-                        <Repeat1 className="h-4 w-4" />
-                      ) : (
-                        <Repeat className="h-4 w-4" />
+                        <Volume2 className="h-3.5 w-3.5" />
                       )}
                     </button>
                   </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleStop}
+                      aria-label="Stop"
+                      title="Stop"
+                      className="flex h-6 w-6 items-center justify-center rounded-lg text-secondry/65 transition-colors hover:text-primary active:scale-90"
+                    >
+                      <Square className="h-3 w-3 fill-current" />
+                    </button>
+                    <span>{formatTime(duration)}</span>
+                  </div>
                 </div>
+              </div>
+
+              <div className="flex items-center justify-between px-2">
+                <button
+                  type="button"
+                  onClick={handleToggleShuffle}
+                  aria-label="Toggle shuffle"
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                    isShuffle ? 'text-navlink' : 'text-secondry/65'
+                  }`}
+                >
+                  <Shuffle className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  aria-label="Previous track"
+                  className="flex h-11 w-11 items-center justify-center rounded-2xl text-primary/85 active:scale-95"
+                >
+                  <SkipBack className="h-6 w-6" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleTogglePlay}
+                  aria-label={isEffectivelyPlaying ? 'Pause' : 'Play'}
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-navlink text-white shadow-lg shadow-navlink/40 transition-all active:scale-95 dark:text-backnav"
+                >
+                  {isEffectivelyPlaying ? (
+                    <Pause className="h-6 w-6 fill-current" />
+                  ) : (
+                    <Play className="ml-0.5 h-6 w-6 fill-current" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  aria-label="Next track"
+                  className="flex h-11 w-11 items-center justify-center rounded-2xl text-primary/85 active:scale-95"
+                >
+                  <SkipForward className="h-6 w-6" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleRepeat}
+                  aria-label={`Repeat mode: ${repeatMode}`}
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                    repeatMode !== 'off' ? 'text-navlink' : 'text-secondry/65'
+                  }`}
+                >
+                  {repeatMode === 'one' ? (
+                    <Repeat1 className="h-4 w-4" />
+                  ) : (
+                    <Repeat className="h-4 w-4" />
+                  )}
+                </button>
               </div>
             </div>
           </div>

@@ -1,9 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, useRef, Suspense } from 'react';
+import { useEffect, useState, useRef, Suspense, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { Heart } from 'lucide-react';
 import { getArtistById } from '@/lib/artists';
+import {
+  getAudioFavorites,
+  getServerAudioFavorites,
+  subscribeAudioFavorites,
+  toggleAudioFavorite,
+} from '@/lib/audio-favorites';
 import { extractAudioCoverArt } from '@/lib/audio-cover';
 import { ARTIST_STATUS_OPTIONS, getArtistStatusStyle } from '@/lib/artist-status';
 import ArtistProfileLoading from '@/components/ArtistProfileLoading';
@@ -162,6 +169,11 @@ function ArtistDetailPageContent() {
 
   // Pinned track state (checkbox = pin track to the featured audio carousel)
   const pinnedFileUrls = usePinnedTrackFileUrls();
+  const favoriteIds = useSyncExternalStore(
+    subscribeAudioFavorites,
+    getAudioFavorites,
+    getServerAudioFavorites
+  );
 
   const toggleTrackSelection = (track: Track) => {
     if (!track.fileUrl) return;
@@ -1399,6 +1411,7 @@ function ArtistDetailPageContent() {
                       <th className="px-6 py-3.5">Thumbnail</th>
                       <th className="px-6 py-3.5">Song Title</th>
                       <th className="px-6 py-3.5">Artist</th>
+                      <th className="px-6 py-3.5">Favorite</th>
                       <th className="px-6 py-3.5">Play</th>
                       <th className="px-6 py-3.5">Album</th>
                       <th className="px-6 py-3.5">Date Added</th>
@@ -1408,7 +1421,7 @@ function ArtistDetailPageContent() {
                   <tbody className="divide-y divide-slate-800">
                     {tracks.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="px-6 py-12 text-center text-slate-500">
+                        <td colSpan={9} className="px-6 py-12 text-center text-slate-500">
                           <div className="flex flex-col items-center justify-center gap-2">
                             <svg className="h-8 w-8 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 .895-2 3-2 3 .895 3 2zm12 0c0 1.105-1.343 2-3 2s-3-.895-3-2 .895-2 3-2 3 .895 3 2zM9 10l12-3" />
@@ -1421,6 +1434,7 @@ function ArtistDetailPageContent() {
                     ) : (
                       tracks.map((track, index) => {
                         const isOwnedTrack = !track.ownerArtistId || track.ownerArtistId === artist.id;
+                        const isFavorite = favoriteIds.has(track.id);
                         return (
                         <tr key={track.id} className="transition hover:bg-slate-900/40">
                           <td className="px-4 py-4">
@@ -1482,6 +1496,22 @@ function ArtistDetailPageContent() {
                           <td className="px-6 py-4 text-slate-400">
                             {!isOwnedTrack && track.ownerArtistName ? track.ownerArtistName : artist.name}
                             {track.featuredArtistName ? ` ft ${track.featuredArtistName}` : ''}
+                          </td>
+                          <td className="px-6 py-4">
+                            <button
+                              type="button"
+                              onClick={() => toggleAudioFavorite(track.id)}
+                              aria-label={isFavorite ? `Remove ${track.title} from favorites` : `Add ${track.title} to favorites`}
+                              aria-pressed={isFavorite}
+                              title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                              className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                                isFavorite
+                                  ? 'border-rose-500/40 bg-rose-500/15 text-rose-400 hover:bg-rose-500/25'
+                                  : 'border-slate-700 bg-slate-800 text-slate-400 hover:border-rose-500/40 hover:text-rose-400'
+                              }`}
+                            >
+                              <Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+                            </button>
                           </td>
                           <td className="px-6 py-4">
                             {track.fileUrl ? (
